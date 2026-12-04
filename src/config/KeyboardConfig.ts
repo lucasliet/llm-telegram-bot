@@ -45,10 +45,15 @@ export const adminHelpMessage = `*Comandos inline*:
 \\- \`lua:\` mensagem \\- Faz uma pergunta usando o __LUA Chat__ \\(8th\\.vision\\)
 \\- \`search:\` mensagem \\- Faz uma pergunta usando o __Sonar__ pela __Perplexity__
 \\- \`reasonSearch:\` mensagem \\- Faz uma pergunta usando o __Sonar Reasoning Pro__
-\\- \`zai:\` mensagem \\- Faz uma pergunta usando o __GLM 5\\.3 Flash__ pelo __Zai__
+\\- \`zai:\` mensagem \\- GLM automático \\(flash ou padrão conforme a complexidade\\) pelo __Zai__
 \\- \`glm:\` mensagem \\- Faz uma pergunta usando o __GLM 5\\.3__ pelo __Zai__
 \\- \`glmflash:\` mensagem \\- Faz uma pergunta usando o __GLM 5\\.3 Flash__ pelo __Zai__
 \\- \`fala:\` mensagem \\- Faz uma pergunta usando __LUA / Elevenlabs__ para TTS
+
+\\- \`lembrete:\` mensagem \\- Cria um lembrete, por exemplo "lembrete: reunião amanhã às 15h"
+\\- /lembretes \\- Lista seus lembretes pendentes
+\\- /cancelarlembrete \\- Cancela um lembrete
+\\- Roteamento automático: peça uma imagem, busca, áudio ou lembrete em linguagem natural
 
 *Seleção de modelos de linguagem*:`;
 
@@ -57,5 +62,10 @@ export const adminHelpMessage = `*Comandos inline*:
  */
 export const userHelpMessage = `*Comandos inline*:
 \\- \`free:\` mensagem \\- Faz uma pergunta usando o modelo gratuito do *OpenRouter*
+
+\\- \`lembrete:\` mensagem \\- Cria um lembrete, por exemplo "lembrete: reunião amanhã às 15h"
+\\- /lembretes \\- Lista seus lembretes pendentes
+\\- /cancelarlembrete \\- Cancela um lembrete
+\\- Roteamento automático: peça uma imagem, busca, áudio ou lembrete em linguagem natural
 
 *Seleção de modelos de linguagem*:`;

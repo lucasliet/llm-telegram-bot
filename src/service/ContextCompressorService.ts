@@ -13,6 +13,17 @@ interface TextGenerationService {
 }
 
 /**
+ * Options of {@link ContextCompressorService.compressIfNeeded}.
+ */
+export interface CompressIfNeededOptions {
+	/** Drop the history instead of summarizing it when compression is needed */
+	resetOnTopicChange?: boolean;
+
+	/** Runs before the history is dropped (e.g. to save user facts); failures are ignored */
+	onBeforeReset?: (history: OpenAi.ChatCompletionMessageParam[]) => Promise<void>;
+}
+
+/**
  * Service responsible for compressing conversation history
  * when it approaches the context window limit.
  */
@@ -115,21 +126,32 @@ Summary (in Portuguese):`;
 	/**
 	 * Checks if compression is needed and compresses if so.
 	 * Uses OpenAI client directly for backward compatibility with existing code.
+	 * When `options.resetOnTopicChange` is set, the history is dropped instead of summarized (no LLM call), after `options.onBeforeReset` ran.
 	 */
 	static async compressIfNeeded(
 		history: OpenAi.ChatCompletionMessageParam[],
 		maxTokens: number,
 		model: string,
 		openai: OpenAi,
-	): Promise<{ history: OpenAi.ChatCompletionMessageParam[]; didCompress: boolean }> {
+		options: CompressIfNeededOptions = {},
+	): Promise<{ history: OpenAi.ChatCompletionMessageParam[]; didCompress: boolean; mode?: 'summary' | 'topic_reset' }> {
 		const historyTokens = estimateTokens(history);
 		if (!shouldCompress(historyTokens, maxTokens)) {
 			return { history, didCompress: false };
 		}
 		console.log(`[ContextCompressorService] Context exceeds 80% limit (${historyTokens}/${maxTokens}), compressing...`);
 
+		if (options.resetOnTopicChange) {
+			try {
+				await options.onBeforeReset?.(history);
+			} catch (error) {
+				console.error('[ContextCompressorService] onBeforeReset failed:', error);
+			}
+			return { history: [], didCompress: true, mode: 'topic_reset' };
+		}
+
 		const compressedEntry = await this.compressWithOpenAI(history, model, openai);
-		return { history: [compressedEntry], didCompress: true };
+		return { history: [compressedEntry], didCompress: true, mode: 'summary' };
 	}
 
 	/**
@@ -160,3 +182,6 @@ Summary (in Portuguese):`;
 }
 
 export const COMPRESSION_WARNING_MSG = '⚠️ Contexto comprimido para economizar espaço.';
+
+/** Notice shown when the history was dropped because the topic changed. */
+export const TOPIC_RESET_WARNING_MSG = '🔄 Novo assunto detectado: o histórico anterior foi descartado (fatos importantes foram mantidos).';

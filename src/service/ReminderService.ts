@@ -26,7 +26,8 @@ export type CreateReminderResult =
 	| { kind: 'created'; reminder: Reminder }
 	| { kind: 'limit' }
 	| Exclude<ReminderParseResult, { kind: 'ok' }>
-	| { kind: 'unavailable' };
+	| { kind: 'unavailable' }
+	| { kind: 'error' };
 
 /**
  * Whether a send error means the bot can never deliver to that chat (blocked, kicked, chat gone).
@@ -44,7 +45,7 @@ function isForbiddenError(error: unknown): boolean {
  * Parses a message and stores the reminder it describes.
  *
  * @param params - Owner, chat, message text and current instant.
- * @returns The created reminder or the reason it was not created.
+ * @returns The created reminder or the reason it was not created; `error` means the storage failed.
  */
 export async function createReminder(params: { userId: number; chatId: number; text: string; now: Date }): Promise<CreateReminderResult> {
 	if (!hasSystemOneBinding() || !isSystemOneFeatureEnabled('reminders')) return { kind: 'unavailable' };
@@ -57,8 +58,10 @@ export async function createReminder(params: { userId: number; chatId: number; t
 		const index = await loadReminderIndex();
 		const own = index.reminders.filter((reminder) => reminder.userId === params.userId).length;
 		if (own >= SYSTEM_ONE_LIMITS.remindersPerUser || index.reminders.length >= SYSTEM_ONE_LIMITS.remindersTotal) return { kind: 'limit' };
+		let id = crypto.randomUUID().slice(0, 8);
+		while (index.reminders.some((existing) => existing.id === id)) id = crypto.randomUUID().slice(0, 8);
 		const reminder: Reminder = {
-			id: crypto.randomUUID().slice(0, 8),
+			id,
 			userId: params.userId,
 			chatId: params.chatId,
 			text: parsed.reminder.text,
@@ -71,7 +74,7 @@ export async function createReminder(params: { userId: number; chatId: number; t
 		return { kind: 'created', reminder };
 	} catch (error) {
 		console.error('[ReminderService] Failed to store reminder:', error);
-		return { kind: 'unavailable' };
+		return { kind: 'error' };
 	}
 }
 
@@ -86,7 +89,7 @@ export async function cancelReminder(userId: number, id: string): Promise<boolea
 	try {
 		const owned = await listUserReminders(userId);
 		if (!owned.some((reminder) => reminder.id === id)) return false;
-		return (await removeReminders([id])) > 0;
+		return (await removeReminders([id], userId)) > 0;
 	} catch (error) {
 		console.error('[ReminderService] Failed to cancel reminder:', error);
 		return false;

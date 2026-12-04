@@ -3,6 +3,8 @@ import type { Update } from 'grammy/types';
 import { createBot, createWebhookApp, type MyContext } from '@/app.ts';
 import { setWorkersAi } from '@/config/WorkersAi.ts';
 import { CloudflareKeyValueStore, setKeyValueStore } from '@/repository/KeyValueStore.ts';
+import { createTelegramReminderSender, dispatchDueReminders } from '@/service/ReminderService.ts';
+import { setSystemOneBinding } from '@/service/systemone/SystemOneClient.ts';
 
 let bot: Promise<Bot<MyContext>> | null = null;
 
@@ -35,8 +37,8 @@ async function processQueuedUpdate(initializedBot: Bot<MyContext>, message: Mess
 }
 
 /**
- * Cloudflare Workers entrypoint: the webhook enqueues updates and the queue consumer runs the bot,
- * since queue consumers can run for minutes while work left after an HTTP response is cancelled.
+ * Cloudflare Workers entrypoint with three handlers: the webhook enqueues updates, the queue consumer runs the bot
+ * (queue consumers can run for minutes while work left after an HTTP response is cancelled) and the cron trigger delivers due reminders.
  */
 export default {
 	fetch(request, env, ctx) {
@@ -52,9 +54,20 @@ export default {
 			run: (model, inputs) => env.AI.run(model as keyof AiModels, inputs),
 			toMarkdown: (files) => env.AI.toMarkdown(files),
 		});
+		setSystemOneBinding({ run: (model, inputs) => env.AI.run(model as keyof AiModels, inputs) });
 		const initializedBot = await loadBot();
 		for (const message of batch.messages) {
 			await processQueuedUpdate(initializedBot, message);
+		}
+	},
+
+	async scheduled(controller, env, _ctx) {
+		try {
+			setKeyValueStore(new CloudflareKeyValueStore(env.KV));
+			const report = await dispatchDueReminders(controller.scheduledTime, createTelegramReminderSender(process.env.BOT_TOKEN as string));
+			console.log('[CRON] reminders', report);
+		} catch (error) {
+			console.error('[CRON] Failed to dispatch reminders:', error);
 		}
 	},
 } satisfies ExportedHandler<Env, Update>;

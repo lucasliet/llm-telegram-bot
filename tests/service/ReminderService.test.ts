@@ -108,13 +108,26 @@ describe('ReminderService', () => {
 			expect((await loadReminderIndex()).reminders).toHaveLength(1000);
 		});
 
-		test('returns unavailable when storage fails', async () => {
+		test('regenerates the id while it already exists in the index', async () => {
+			await addReminder(make('aaaaaaaa', 9, NOW.getTime() + 1_000_000));
+			bindDelay();
+			const uuid = vi.spyOn(crypto, 'randomUUID');
+			uuid.mockReturnValueOnce('aaaaaaaa-0000-0000-0000-000000000000');
+			uuid.mockReturnValueOnce('aaaaaaaa-1111-1111-1111-111111111111');
+			uuid.mockReturnValueOnce('bbbbbbbb-2222-2222-2222-222222222222');
+			const result = await createReminder({ userId: 1, chatId: 10, text: 'x', now: NOW });
+			expect(result.kind === 'created' && result.reminder.id).toBe('bbbbbbbb');
+			expect(uuid).toHaveBeenCalledTimes(3);
+			expect((await loadReminderIndex()).reminders.map((r) => r.id).sort()).toEqual(['aaaaaaaa', 'bbbbbbbb']);
+		});
+
+		test('returns error (not unavailable) when storage fails', async () => {
 			bindDelay();
 			const store = new InMemoryKeyValueStore();
 			store.get = () => Promise.reject(new Error('kv down'));
 			setKeyValueStore(store);
 			vi.spyOn(console, 'error').mockImplementation(() => {});
-			expect(await createReminder({ userId: 1, chatId: 1, text: 'x', now: NOW })).toEqual({ kind: 'unavailable' });
+			expect(await createReminder({ userId: 1, chatId: 1, text: 'x', now: NOW })).toEqual({ kind: 'error' });
 		});
 	});
 

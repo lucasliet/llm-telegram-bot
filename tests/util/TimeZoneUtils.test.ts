@@ -32,6 +32,8 @@ describe('TimeZoneUtils', () => {
 		expect(zonedLocalToUtc('2026-03-07T12:00', 'America/New_York')).toBe(Date.parse('2026-03-07T17:00:00Z'));
 		expect(zonedLocalToUtc('2026-11-01T12:00', 'America/New_York')).toBe(Date.parse('2026-11-01T17:00:00Z'));
 		expect(zonedLocalToUtc('2026-03-08T03:30', 'America/New_York')).toBe(Date.parse('2026-03-08T07:30:00Z'));
+		expect(zonedLocalToUtc('2026-03-08T02:30', 'America/New_York')).toBe(Date.parse('2026-03-08T07:30:00Z'));
+		expect(zonedLocalToUtc('2026-03-08T02:00', 'America/New_York')).toBe(Date.parse('2026-03-08T07:00:00Z'));
 	});
 
 	test('zonedLocalToUtc throws on malformed or impossible input', () => {

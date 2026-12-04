@@ -7,7 +7,16 @@ import { cors } from 'hono/cors';
 import { adminHelpMessage, adminKeyboard, userHelpMessage, userKeyboard } from '@/config/KeyboardConfig.ts';
 import { modelCommands } from '@/config/models.ts';
 import { handleCompress } from '@/handlers/CompressHandler.ts';
+import {
+	handleCancelReminderCallback,
+	handleCancelReminderCommand,
+	handleListReminders,
+	handleReminderRequest,
+	REMINDER_CANCEL_CALLBACK_PREFIX,
+	REMINDER_PREFIX_PATTERN,
+} from '@/handlers/ReminderHandler.ts';
 import { clearChatHistory } from '@/repository/ChatRepository.ts';
+import { clearUserFacts } from '@/repository/UserFactsRepository.ts';
 import TelegramService from '@/service/TelegramService.ts';
 import { deriveWebhookSecret, isValidWebhookSecret, WEBHOOK_SECRET_HEADER } from '@/util/WebhookSecret.ts';
 
@@ -45,6 +54,14 @@ function registerBotCommands(bot: Bot<MyContext>) {
 		return handleCompress(ctx);
 	});
 
+	bot.command('lembretes', (ctx) => handleListReminders(ctx));
+	bot.command('cancelarlembrete', (ctx) => handleCancelReminderCommand(ctx));
+	bot.hears(REMINDER_PREFIX_PATTERN, (ctx) =>
+		TelegramService.callModel(ctx, async (c) => {
+			await handleReminderRequest(c, (c.message?.text ?? '').replace(REMINDER_PREFIX_PATTERN, ''), { explicit: true });
+		}),
+	);
+
 	bot.hears(/^(gemma|qwen|cloudflareImage):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callCloudflareModel));
 	bot.hears(/^(fala):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callFala));
 	bot.hears(/^(perplexity|reasonSearch|search):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callPerplexityModel));
@@ -70,6 +87,11 @@ function registerBotCommands(bot: Bot<MyContext>) {
 
 	bot.callbackQuery('/currentmodel', async (ctx) => {
 		await ctx.reply(`Modelo atual: ${await TelegramService.getCurrentModel(ctx)}`);
+		await ctx.answerCallbackQuery();
+	});
+
+	bot.callbackQuery(new RegExp(`^${REMINDER_CANCEL_CALLBACK_PREFIX}`), async (ctx) => {
+		await handleCancelReminderCallback(ctx);
 		await ctx.answerCallbackQuery();
 	});
 
@@ -108,6 +130,7 @@ async function clearChatHistoryHandler(ctx: MyContext) {
 	const userId = ctx.msg?.from?.id || ctx.from?.id;
 	const userKey = `user:${userId}`;
 	await clearChatHistory(userKey);
+	await clearUserFacts(userKey);
 	await ctx.reply('Histórico de conversa apagado com sucesso!');
 }
 

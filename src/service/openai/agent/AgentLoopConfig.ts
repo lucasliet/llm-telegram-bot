@@ -12,6 +12,9 @@ export interface AgentLoopConfig {
 	/** Whether to use LLM to extract only relevant information from tool results */
 	enableToolResultSummarization: boolean;
 
+	/** Whether System One filters tool results (relevance, snippets and injection guard) before they reach the model */
+	enableSystemOneToolFilter: boolean;
+
 	/** Callback fired when an iteration starts */
 	onIterationStart?: (iteration: number) => void;
 
@@ -29,6 +32,7 @@ export const DEFAULT_AGENT_CONFIG: AgentLoopConfig = {
 	maxIterations: 10,
 	toolExecutionTimeout: 30000,
 	enableToolResultSummarization: true,
+	enableSystemOneToolFilter: true,
 };
 
 /**

@@ -1,7 +1,9 @@
 import process from 'node:process';
 import type { Context } from 'grammy';
-import type { Voice } from 'grammy/types';
+import type { Audio, Document, PhotoSize, Voice } from 'grammy/types';
+import type OpenAi from 'openai';
 import { type ModelCommand, modelCommands, WHITELISTED_MODELS } from '@/config/models.ts';
+import { hasExplicitPrefix, SYSTEM_ONE_LIMITS } from '@/config/systemOne.ts';
 import {
 	handleCloudflare,
 	handleFala,
@@ -16,7 +18,16 @@ import {
 	handleVertex,
 	handleZai,
 } from '@/handlers/index.ts';
-import { getCurrentModel, setCurrentModel } from '@/repository/ChatRepository.ts';
+import { handleReminderRequest } from '@/handlers/ReminderHandler.ts';
+import { addContentToChatHistory, getChatHistory, getCurrentModel, setCurrentModel } from '@/repository/ChatRepository.ts';
+import { buildPdfPrompt, downloadAttachment } from '@/service/DocumentService.ts';
+import { extractFromAttachment, formatAttachmentAnswer } from '@/service/systemone/AttachmentExtractor.ts';
+import { triageMessage, triageVoice } from '@/service/systemone/MessageTriage.ts';
+import { extractPayload } from '@/service/systemone/PayloadExtractor.ts';
+import { isSystemOneAvailable } from '@/service/systemone/SystemOneClient.ts';
+import { runWithSystemOneContext } from '@/service/systemone/SystemOneContext.ts';
+import { evaluateFreeGuard, FREE_GUARD_BLOCK_REPLY, isSilentVoice, pickZaiTier, resolveRoute, SILENT_VOICE_REPLY } from '@/service/systemone/TriagePolicy.ts';
+import type { TriageDecision } from '@/service/systemone/types.ts';
 import { FileUtils } from '@/util/FileUtils.ts';
 import { escapeMarkdownV1 } from '@/util/MarkdownUtils.ts';
 import { getServiceForCommand } from '@/util/ServiceFactory.ts';
@@ -31,6 +42,117 @@ const getAdminUserIds = () => (process.env.ADMIN_USER_IDS as string).split('|').
  */
 function buildUnavailableModelMessage(model: string): string {
 	return `O modelo selecionado (${model}) não está mais disponível. Escolha outro enviando um destes comandos: ${modelCommands.join(', ')}`;
+}
+
+/**
+ * Reads the user's chat history for triage, only when routing is available
+ * @param userKey - User storage key
+ * @returns Chat history, or an empty list when System One routing is unavailable or the read fails
+ */
+async function readHistoryForTriage(userKey: string): Promise<OpenAi.ChatCompletionMessageParam[]> {
+	if (!isSystemOneAvailable('routing')) return [];
+	try {
+		return await getChatHistory(userKey);
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * Runs the text triage, skipping the history read when routing is unavailable or the text has an explicit prefix
+ * @param text - Message text or caption
+ * @param quote - Text of the replied-to message
+ * @param attachments - Which attachment kinds the message carries
+ * @param isAdmin - Whether the user is an admin
+ * @param currentModel - Model command resolved for the user
+ * @param userKey - User storage key
+ * @returns The triage decision, or null when triage did not run or failed
+ */
+async function triageText(
+	text: string | undefined,
+	quote: string | undefined,
+	attachments: { photo: boolean; pdf: boolean },
+	isAdmin: boolean,
+	currentModel: ModelCommand,
+	userKey: string,
+): Promise<TriageDecision | null> {
+	if (!isSystemOneAvailable('routing') || hasExplicitPrefix(text)) return null;
+	const history = await readHistoryForTriage(userKey);
+	return triageMessage({ text: text ?? '', quote, history, attachments, isAdmin, currentModel, now: new Date() });
+}
+
+/**
+ * Downloads a voice message and runs the voice triage on it
+ * @param ctx - Telegram context
+ * @param voice - Voice or audio message
+ * @returns The voice decision, or null when the download fails, the audio is too long or large, or triage fails
+ */
+async function triageVoiceMessage(ctx: Context, voice: Voice | Audio): Promise<TriageDecision | null> {
+	if (voice.duration > SYSTEM_ONE_LIMITS.voiceMaxSeconds || (voice.file_size ?? 0) > SYSTEM_ONE_LIMITS.voiceMaxBytes) return null;
+	const audio = await downloadVoiceBytes(ctx, voice);
+	if (!audio) return null;
+	const userId = ctx.from?.id;
+	const userKey = `user:${userId}`;
+	const currentModel = await getCurrentModel(userKey);
+	const isAdmin = userId != null && getAdminUserIds().includes(userId);
+	const resolvedModel: ModelCommand = isAdmin || WHITELISTED_MODELS.includes(currentModel) ? currentModel : '/free';
+	return triageVoice({
+		audio,
+		mimeType: voice.mime_type ?? 'audio/ogg',
+		durationSeconds: voice.duration,
+		fileSize: voice.file_size,
+		caption: ctx.message?.caption,
+		quote: ctx.message?.reply_to_message?.text,
+		history: await readHistoryForTriage(userKey),
+		isAdmin,
+		currentModel: resolvedModel,
+		now: new Date(),
+	});
+}
+
+/**
+ * Downloads the bytes of a Telegram voice message
+ * @param ctx - Telegram context
+ * @param voice - Voice or audio message
+ * @returns The audio bytes, or null when the download fails
+ */
+async function downloadVoiceBytes(ctx: Context, voice: Voice | Audio): Promise<Uint8Array | null> {
+	try {
+		const [url] = await Promise.all(FileUtils.getTelegramFilesUrl(ctx, [voice]));
+		return await FileUtils.downloadTelegramFile(url);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Tries to answer a question about the first photo or PDF with Clairic and replies with the Markdown-safe extraction
+ * @param ctx - Telegram context
+ * @param userKey - User storage key
+ * @param question - The user's question
+ * @param photos - Photos or image documents of the message
+ * @param documents - PDF documents of the message
+ * @returns True when an answer was sent; false so the caller falls back to the chat route
+ */
+async function replyWithAttachmentExtraction(
+	ctx: Context,
+	userKey: string,
+	question: string,
+	photos: PhotoSize[] | Document[] | undefined,
+	documents: Document[] | undefined,
+): Promise<boolean> {
+	const photo = photos?.[0];
+	const file = photo ?? documents?.[0];
+	if (!file) return false;
+	const bytes = await downloadAttachment(ctx, file);
+	if (!bytes) return false;
+	const mimeType = photo && 'mime_type' in photo && photo.mime_type ? photo.mime_type : 'image/jpeg';
+	const answer = await extractFromAttachment({ question, ...(photo ? { images: [{ bytes, mimeType }] } : { pdfs: [{ bytes }] }) });
+	if (!answer) return false;
+	const text = formatAttachmentAnswer(answer);
+	await ctx.replyInChunks(text);
+	await addContentToChatHistory(await getChatHistory(userKey), question, text, userKey);
+	return true;
 }
 
 /**
@@ -190,20 +312,65 @@ Interações Premium:
 	},
 
 	/**
-	 * Replies with text content based on the user's selected model, falling back to the photo caption when the message has no text
+	 * Replies with text content for the default message path. Runs System One triage (voice or text), the free-user guard and the route switch
+	 * (image, search, audio, reminder, attachment extraction), then falls back to the handler of the user's selected model.
 	 * @param ctx - Telegram context
 	 */
 	async replyTextContent(ctx: Context): Promise<void> {
-		const { userId, userKey, contextMessage: message, caption } = await ctx.extractContextKeys();
-		const currentModel = await getCurrentModel(userKey);
-		const promptText = message ?? caption;
+		const voice = ctx.message?.voice ?? ctx.message?.audio;
+		const voiceDecision = voice && isSystemOneAvailable('voiceTriage') ? await triageVoiceMessage(ctx, voice) : null;
+		if (isSilentVoice(voiceDecision)) {
+			await ctx.reply(SILENT_VOICE_REPLY, { reply_to_message_id: ctx.message?.message_id });
+			return;
+		}
 
+		const { userId, userKey, contextMessage: message, caption, photos, documents, quote } = await ctx.extractContextKeys();
+		const currentModel = await getCurrentModel(userKey);
+		const isAdmin = userId != null && getAdminUserIds().includes(userId);
+		const isAllowed = isAdmin || WHITELISTED_MODELS.includes(currentModel);
+		const resolvedModel: ModelCommand = isAllowed ? currentModel : '/free';
+		let promptText = message ?? caption;
+
+		const decision = voiceDecision ?? (await triageText(promptText, quote, { photo: !!photos, pdf: !!documents }, isAdmin, resolvedModel, userKey));
+
+		const guard = resolvedModel === '/free' ? evaluateFreeGuard(decision) : 'allow';
+		if (guard === 'block') {
+			await ctx.reply(FREE_GUARD_BLOCK_REPLY, { reply_to_message_id: ctx.message?.message_id });
+			return;
+		}
+
+		const { route } = resolveRoute(decision, { isAdmin, hasAttachment: !!photos || !!documents, perplexityConfigured: !!process.env.PERPLEXITY_API_KEY });
+		const rawText = promptText ?? '';
+
+		switch (route) {
+			case 'generate_image':
+				return handleCloudflare(ctx, `cloudflareImage: ${(await extractPayload('generate_image', rawText)) ?? rawText}`);
+			case 'web_search':
+				return handlePerplexity(ctx, `search: ${(await extractPayload('web_search', rawText)) ?? rawText}`);
+			case 'reply_audio':
+				return handleFala(ctx, getServiceForCommand(currentModel).service, `fala: ${(await extractPayload('reply_audio', rawText)) ?? rawText}`);
+			case 'set_reminder':
+				if (await handleReminderRequest(ctx, rawText)) return;
+				break;
+			case 'extract_from_attachment':
+				if (await replyWithAttachmentExtraction(ctx, userKey, rawText, photos, documents)) return;
+				break;
+			default:
+				break;
+		}
+
+		if (documents && !photos) {
+			const pdfPrompt = await buildPdfPrompt(ctx, documents[0], caption);
+			if (pdfPrompt) promptText = pdfPrompt;
+		}
+
+		const zaiCommand = currentModel === '/zai' && isSystemOneAvailable('complexity') ? pickZaiTier(decision, !!photos) : 'zai';
 		const modelHandlers: Record<ModelCommand, () => Promise<void>> = {
 			'/gpt': () => handleGithubCopilot(ctx, `gpt: ${promptText ?? ''}`),
 			'/gemma': () => handleCloudflare(ctx, `gemma: ${promptText ?? ''}`),
 			'/qwen': () => handleCloudflare(ctx, `qwen: ${promptText ?? ''}`),
 			'/gemini': () => handleVertex(ctx, `gemini: ${promptText ?? ''}`),
-			'/zai': () => handleZai(ctx, `zai: ${promptText ?? ''}`),
+			'/zai': () => handleZai(ctx, `${zaiCommand}: ${promptText ?? ''}`),
 			'/glm': () => handleZai(ctx, `glm: ${promptText ?? ''}`),
 			'/glmflash': () => handleZai(ctx, `glmflash: ${promptText ?? ''}`),
 			'/free': () => handleOpenRouter(ctx, `free: ${promptText ?? ''}`),
@@ -212,11 +379,10 @@ Interações Premium:
 			'/lua': () => handleLuaVision(ctx, `lua: ${promptText ?? ''}`),
 		};
 
-		const isAllowed = (userId != null && getAdminUserIds().includes(userId)) || WHITELISTED_MODELS.includes(currentModel);
-		const handler = modelHandlers[isAllowed ? currentModel : '/free'];
+		const handler = modelHandlers[resolvedModel];
 
 		if (handler) {
-			await handler();
+			await runWithSystemOneContext({ userKey, decision, guard: guard === 'caution' ? 'caution' : 'allow' }, () => handler());
 		} else {
 			await ctx.reply(buildUnavailableModelMessage(currentModel), {
 				reply_to_message_id: ctx.message?.message_id,

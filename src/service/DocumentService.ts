@@ -21,6 +21,18 @@ const DEFAULT_PDF_REQUEST = 'Resuma o documento.';
 const DEFAULT_PDF_NAME = 'documento.pdf';
 
 /**
+ * Downloads a Telegram file, accepting only successful responses.
+ *
+ * @param url - File URL.
+ * @returns The bytes, or null when the response is not OK.
+ */
+async function fetchTelegramFile(url: string): Promise<Uint8Array | null> {
+	const response = await fetch(url);
+	if (!response.ok) return null;
+	return new Uint8Array(await response.arrayBuffer());
+}
+
+/**
  * Whether a Telegram document is a PDF, by MIME type or by file extension.
  *
  * @param document - Telegram document.
@@ -45,7 +57,9 @@ export async function buildPdfPrompt(ctx: Context, document: Document, caption?:
 		if ((document.file_size ?? 0) > SYSTEM_ONE_LIMITS.pdfMaxBytes) return null;
 		const name = document.file_name || DEFAULT_PDF_NAME;
 		const [url] = await Promise.all(FileUtils.getTelegramFilesUrl(ctx, [document]));
-		const markdown = await new CloudFlareService().transcribeFile([{ content: FileUtils.downloadTelegramFile(url), fileName: name }]);
+		const bytes = await fetchTelegramFile(url);
+		if (!bytes || bytes.length === 0 || bytes.length > SYSTEM_ONE_LIMITS.pdfMaxBytes) return null;
+		const markdown = await new CloudFlareService().transcribeFile([{ content: Promise.resolve(bytes), fileName: name }]);
 		const text = trimForState(markdown, SYSTEM_ONE_LIMITS.pdfMarkdownChars);
 		if (!text.trim()) return null;
 		return `Documento "${name}":\n${text}\n\nPedido: ${caption?.trim() || DEFAULT_PDF_REQUEST}`;
@@ -67,8 +81,8 @@ export async function downloadAttachment(ctx: Context, file: PhotoSize | Documen
 		const maxBytes = SYSTEM_ONE_LIMITS.attachmentMaxBytes;
 		if ((file.file_size ?? 0) > maxBytes) return null;
 		const [url] = await Promise.all(FileUtils.getTelegramFilesUrl(ctx, [file]));
-		const bytes = await FileUtils.downloadTelegramFile(url);
-		return bytes.length > 0 && bytes.length <= maxBytes ? bytes : null;
+		const bytes = await fetchTelegramFile(url);
+		return bytes && bytes.length > 0 && bytes.length <= maxBytes ? bytes : null;
 	} catch {
 		return null;
 	}

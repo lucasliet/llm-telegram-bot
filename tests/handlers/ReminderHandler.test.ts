@@ -70,6 +70,7 @@ describe('ReminderHandler', () => {
 		setKeyValueStore(new InMemoryKeyValueStore());
 		vi.unstubAllEnvs();
 		vi.useRealTimers();
+		vi.restoreAllMocks();
 	});
 
 	test('REMINDER_PREFIX_PATTERN matches lembrete: and lembrar: only', () => {
@@ -160,6 +161,20 @@ describe('ReminderHandler', () => {
 			expect(await handleReminderRequest(typed, 'lembrete:   ', { explicit: true })).toBe(true);
 			expect(run).not.toHaveBeenCalled();
 			expect(ctx.reply.mock.calls[0][0]).toContain('Exemplo');
+		});
+
+		test('replies with the storage error text on both paths', async () => {
+			bind();
+			const store = new InMemoryKeyValueStore();
+			store.get = () => Promise.reject(new Error('kv down'));
+			setKeyValueStore(store);
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			let { ctx, typed } = makeCtx();
+			expect(await handleReminderRequest(typed, 'me lembra em 2 horas')).toBe(true);
+			expect(ctx.reply).toHaveBeenCalledWith('Não consegui salvar o lembrete agora. Tente novamente.');
+			({ ctx, typed } = makeCtx());
+			expect(await handleReminderRequest(typed, 'lembrete: x', { explicit: true })).toBe(true);
+			expect(ctx.reply).toHaveBeenCalledWith('Não consegui salvar o lembrete agora. Tente novamente.');
 		});
 
 		test('returns false without a user', async () => {

@@ -1,4 +1,5 @@
 import type OpenAi from 'openai';
+import { filterToolResult, GUARDED_TOOLS } from '@/service/systemone/ToolResultFilter.ts';
 import ToolService from '@/service/ToolService.ts';
 import { estimateTokens, shouldCompress } from '@/util/TokenEstimator.ts';
 import type { ExtractedToolCall, StreamProcessor } from '../stream/StreamProcessor.ts';
@@ -184,36 +185,57 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 	}
 
 	/**
-	 * Summarize tool results using LLM to extract only relevant information.
-	 * Summarizes when adding tool results would exceed 80% of the context window limit.
+	 * Post-process tool results before they are sent back to the model.
+	 * Guarded tools (and every tool when the context would exceed 80% of the limit) go through the System One filter
+	 * (relevance, snippets, injection guard). When the filter leaves a result unchanged and the context is over budget,
+	 * the LLM summarization path runs with its truncation fallback.
 	 * @param toolResults - Array of tool execution results
 	 * @param currentMessages - Current conversation messages to estimate tokens
-	 * @returns Array of tool results with summarized content
+	 * @returns Array of tool results with filtered or summarized content
 	 */
 	private async summarizeToolResults(toolResults: ToolExecutionResult[], currentMessages: TMessage[]): Promise<ToolExecutionResult[]> {
-		if (!this.config.enableToolResultSummarization) {
+		const filterEnabled = this.config.enableSystemOneToolFilter;
+		if (!this.config.enableToolResultSummarization && !filterEnabled) {
 			return toolResults;
 		}
 
 		const currentTokens = estimateTokens(currentMessages);
 		const toolResultsTokens = this.estimateToolResultsTokens(toolResults);
 		const totalTokensAfterAdding = currentTokens + toolResultsTokens;
+		const overBudget = shouldCompress(totalTokensAfterAdding, this.maxTokens);
 
-		if (!shouldCompress(totalTokensAfterAdding, this.maxTokens)) {
-			return toolResults;
+		if (overBudget) {
+			console.log(
+				`[AgentLoop] Context would exceed 80% limit (currentTokens=${currentTokens}, toolResultsTokens=${toolResultsTokens}, total=${totalTokensAfterAdding}/${Math.floor(
+					this.maxTokens * 0.8,
+				)}), summarizing ${toolResults.length} tool results...`,
+			);
 		}
-
-		console.log(
-			`[AgentLoop] Context would exceed 80% limit (currentTokens=${currentTokens}, toolResultsTokens=${toolResultsTokens}, total=${totalTokensAfterAdding}/${Math.floor(
-				this.maxTokens * 0.8,
-			)}), summarizing ${toolResults.length} tool results...`,
-		);
 
 		const summarizedResults: ToolExecutionResult[] = [];
 
 		for (const result of toolResults) {
-			const resultStr = JSON.stringify(result.result);
+			const resultStr = JSON.stringify(result.result) ?? '';
 			const resultSize = resultStr.length;
+
+			if (filterEnabled && (GUARDED_TOOLS.has(result.toolName) || overBudget)) {
+				const outcome = await filterToolResult({
+					userQuery: this.userQuery,
+					toolName: result.toolName,
+					toolArguments: result.arguments,
+					resultText: resultStr,
+					overContextBudget: overBudget,
+				});
+				if (outcome.kind !== 'unchanged') {
+					summarizedResults.push({ ...result, result: outcome.result });
+					continue;
+				}
+			}
+
+			if (!overBudget || !this.config.enableToolResultSummarization) {
+				summarizedResults.push(result);
+				continue;
+			}
 
 			try {
 				const summary = await this.extractRelevantInfo(result.toolName, result.arguments, resultStr);
@@ -224,7 +246,6 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 				});
 			} catch (error) {
 				console.error(`Failed to summarize result for ${result.toolName}:`, error);
-				// If summarization fails, truncate to fit within reasonable size
 				const truncated = resultStr.substring(0, 4000);
 				summarizedResults.push({
 					...result,

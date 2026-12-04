@@ -18,6 +18,7 @@ export const REMINDER_PREFIX_PATTERN = /^(lembrete|lembrar):\s*/i;
 const UNAVAILABLE_TEXT = 'Lembretes só funcionam no Cloudflare Workers.';
 const UNPARSED_TEXT = 'Não entendi quando devo te lembrar. Exemplo: “me lembra amanhã às 15h de ligar pro dentista”.';
 const NOT_REMINDER_TEXT = 'Isso não parece um pedido de lembrete. Exemplo: “me lembra amanhã às 15h de ligar pro dentista”.';
+const STORAGE_ERROR_TEXT = 'Não consegui salvar o lembrete agora. Tente novamente.';
 const BUTTON_TEXT_CHARS = 30;
 
 /**
@@ -38,6 +39,7 @@ function shorten(text: string, max: number): string {
  * @param text - Message text, with or without the explicit prefix.
  * @param options - `explicit` is true for the `lembrete:` prefix, which always replies.
  * @returns True when a reply was sent; false (default path only) so the caller falls back to chat.
+ * It also returns false without replying when `ctx.from` is missing, in both the default and the explicit paths.
  */
 export async function handleReminderRequest(ctx: Context, text: string, options: { explicit?: boolean } = {}): Promise<boolean> {
 	const explicit = options.explicit === true;
@@ -67,6 +69,9 @@ export async function handleReminderRequest(ctx: Context, text: string, options:
 			return true;
 		case 'limit':
 			await ctx.reply('Você já tem 20 lembretes pendentes. Cancele algum com /lembretes.');
+			return true;
+		case 'error':
+			await ctx.reply(STORAGE_ERROR_TEXT);
 			return true;
 		case 'unavailable':
 			if (!explicit) return false;

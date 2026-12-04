@@ -86,6 +86,16 @@ describe('ReminderRepository', () => {
 		expect(writes.count()).toBe(0);
 	});
 
+	test('removeReminders with a userId only removes entries owned by that user', async () => {
+		await addReminder(make('a', 1, 100));
+		await addReminder(make('a', 2, 200));
+		const writes = countWrites(store);
+		expect(await removeReminders(['a'], 3)).toBe(0);
+		expect(writes.count()).toBe(0);
+		expect(await removeReminders(['a'], 2)).toBe(1);
+		expect((await loadReminderIndex()).reminders.map((r) => r.userId)).toEqual([1]);
+	});
+
 	test('updateReminders replaces by id, ignores unknown ids and skips the write when nothing matches', async () => {
 		await addReminder(make('a', 1, 100));
 		await updateReminders([{ ...make('a', 1, 100), attempts: 2 }, make('ghost', 1, 1)]);

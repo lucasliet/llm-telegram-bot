@@ -138,6 +138,22 @@ describe('buildPdfPrompt', () => {
 		expect(await buildPdfPrompt(ctx, doc({ file_size: 20 * MIB }), 'q')).toContain('ok');
 	});
 
+	test('returns null without converting when the download response is not OK', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('not found', { status: 404 })));
+		const ai = useAi(async () => [{ name: 'a.pdf', format: 'markdown', data: 'ok' }]);
+		const { ctx } = fakeCtx();
+		expect(await buildPdfPrompt(ctx, doc(), 'q')).toBeNull();
+		expect(ai.toMarkdown).not.toHaveBeenCalled();
+	});
+
+	test('rejects downloaded bytes over 20 MiB when file_size is missing', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array(20 * MIB + 1))));
+		const ai = useAi(async () => [{ name: 'a.pdf', format: 'markdown', data: 'ok' }]);
+		const { ctx } = fakeCtx();
+		expect(await buildPdfPrompt(ctx, doc({ file_size: undefined }), 'q')).toBeNull();
+		expect(ai.toMarkdown).not.toHaveBeenCalled();
+	});
+
 	test('handles a document without file_size', async () => {
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array([1]))));
 		useAi(async () => [{ name: 'a.pdf', format: 'markdown', data: 'ok' }]);
@@ -169,6 +185,12 @@ describe('downloadAttachment', () => {
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(new Uint8Array(4 * MIB + 1))));
 		const { ctx } = fakeCtx();
 		expect(await downloadAttachment(ctx, doc({ file_size: undefined }))).toBeNull();
+	});
+
+	test('returns null when the response is not OK', async () => {
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('err', { status: 500 })));
+		const { ctx } = fakeCtx();
+		expect(await downloadAttachment(ctx, doc())).toBeNull();
 	});
 
 	test('returns null for empty content', async () => {

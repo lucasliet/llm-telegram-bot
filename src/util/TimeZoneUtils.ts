@@ -1,3 +1,5 @@
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const LOCAL_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
 
 /**
@@ -41,6 +43,7 @@ export function getTimeZoneOffsetMs(timeZone: string, at: Date): number {
 
 /**
  * Converts a local wall time in a time zone to epoch milliseconds, using two offset passes to settle DST edges.
+ * A wall time that does not exist (spring-forward gap) resolves to the later of the two candidate instants.
  *
  * @param local - `YYYY-MM-DDTHH:MM` or `YYYY-MM-DDTHH:MM:SS`.
  * @param timeZone - IANA time zone.
@@ -59,7 +62,11 @@ export function zonedLocalToUtc(local: string, timeZone: string): number {
 	const firstOffset = getTimeZoneOffsetMs(timeZone, new Date(naive));
 	const firstGuess = naive - firstOffset;
 	const secondOffset = getTimeZoneOffsetMs(timeZone, new Date(firstGuess));
-	return naive - secondOffset;
+	const resolved = naive - secondOffset;
+	if (getTimeZoneOffsetMs(timeZone, new Date(resolved)) === secondOffset) return resolved;
+	const before = naive - getTimeZoneOffsetMs(timeZone, new Date(naive - DAY_MS));
+	const after = naive - getTimeZoneOffsetMs(timeZone, new Date(naive + DAY_MS));
+	return Math.max(before, after);
 }
 
 /**

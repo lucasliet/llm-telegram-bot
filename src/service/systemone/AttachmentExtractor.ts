@@ -26,6 +26,16 @@ export interface AttachmentAnswer {
 const MAX_ATTACHMENTS = 4;
 
 /**
+ * Maximum combined size, in bytes, of every image and PDF sent in a single Clairic call (8 MiB).
+ */
+export const attachmentMaxTotalBytes = 8 * 1024 * 1024;
+
+/**
+ * MIME types of images accepted by Clairic.
+ */
+const SUPPORTED_IMAGE_MIME_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
+
+/**
  * Maximum number of characters of the question placed in the state.
  */
 const QUESTION_MAX_CHARS = 1000;
@@ -68,7 +78,7 @@ const ATTACHMENT_FIELDS: Record<string, ClairicField> = {
  * Reads the answer to a question from photos or PDFs with Clairic.
  *
  * @param input - Question and attachments.
- * @returns The accepted answer, or null when unavailable, over the limits, not found or not confident enough.
+ * @returns The accepted answer, or null when unavailable, over the limits (count, size, total bytes), an unsupported image type, not found or not confident enough.
  */
 export async function extractFromAttachment(input: AttachmentInput): Promise<AttachmentAnswer | null> {
 	try {
@@ -81,8 +91,11 @@ export async function extractFromAttachment(input: AttachmentInput): Promise<Att
 		if (!question) return null;
 		if (images.some(({ bytes }) => bytes.length === 0 || bytes.length > maxBytes)) return null;
 		if (pdfs.some(({ bytes }) => bytes.length === 0 || bytes.length > maxBytes)) return null;
+		if (images.some(({ mimeType }) => !SUPPORTED_IMAGE_MIME_TYPES.includes(mimeType.toLowerCase()))) return null;
+		const totalBytes = [...images, ...pdfs].reduce((sum, { bytes }) => sum + bytes.length, 0);
+		if (totalBytes > attachmentMaxTotalBytes) return null;
 
-		const clairicImages: ClairicImage[] = images.map(({ bytes, mimeType }) => ({ content_type: mimeType, base64: toBase64(bytes) }));
+		const clairicImages: ClairicImage[] = images.map(({ bytes, mimeType }) => ({ content_type: mimeType.toLowerCase(), base64: toBase64(bytes) }));
 		const clairicDocuments: ClairicDocument[] = pdfs.map(({ bytes }) => ({ content_type: 'application/pdf', base64: toBase64(bytes) }));
 		const response = await runClairic('attachments', SYSTEM_ONE_MODELS.clairic, {
 			state: `Question: ${trimForState(question, QUESTION_MAX_CHARS)}`,

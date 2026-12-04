@@ -94,11 +94,12 @@ export async function listUserReminders(userId: number): Promise<Reminder[]> {
  * Removes reminders by id (re-reads the index first and writes only when something changed).
  *
  * @param ids - Ids to remove.
+ * @param userId - When given, only reminders owned by this user are removed.
  * @returns How many reminders were removed.
  */
-export async function removeReminders(ids: readonly string[]): Promise<number> {
+export async function removeReminders(ids: readonly string[], userId?: number): Promise<number> {
 	const index = await loadReminderIndex();
-	const remaining = index.reminders.filter((reminder) => !ids.includes(reminder.id));
+	const remaining = index.reminders.filter((reminder) => !(ids.includes(reminder.id) && (userId === undefined || reminder.userId === userId)));
 	const removed = index.reminders.length - remaining.length;
 	if (removed > 0) await saveReminders(remaining);
 	return removed;

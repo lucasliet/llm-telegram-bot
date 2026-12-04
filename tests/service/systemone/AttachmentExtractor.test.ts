@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { extractFromAttachment, formatAttachmentAnswer } from '@/service/systemone/AttachmentExtractor.ts';
+import { attachmentMaxTotalBytes, extractFromAttachment, formatAttachmentAnswer } from '@/service/systemone/AttachmentExtractor.ts';
 import { toBase64 } from '@/service/systemone/SystemOneAnswers.ts';
 import { setSystemOneBinding } from '@/service/systemone/SystemOneClient.ts';
 import type { ClairicAnswer } from '@/service/systemone/types.ts';
@@ -96,6 +96,30 @@ describe('extractFromAttachment limits', () => {
 		const result = await extractFromAttachment({ question: 'q', pdfs: [{ bytes: new Uint8Array(MAX) }] });
 		expect(result).not.toBeNull();
 		expect(run).toHaveBeenCalledOnce();
+	});
+
+	test('rejects when images plus pdfs exceed 8 MiB in total, accepts exactly 8 MiB', async () => {
+		const run = useBinding(response());
+		const half = new Uint8Array(MAX);
+		expect(attachmentMaxTotalBytes).toBe(8 * 1024 * 1024);
+		expect(
+			await extractFromAttachment({ question: 'q', images: [{ bytes: half, mimeType: 'image/png' }], pdfs: [{ bytes: new Uint8Array(MAX + 1) }] }),
+		).toBeNull();
+		expect(run).not.toHaveBeenCalled();
+		expect(await extractFromAttachment({ question: 'q', images: [{ bytes: half, mimeType: 'image/png' }], pdfs: [{ bytes: half }] })).not.toBeNull();
+		expect(run).toHaveBeenCalledTimes(1);
+	});
+
+	test('rejects unsupported image mime types without calling Clairic and accepts png, jpeg and webp', async () => {
+		const run = useBinding(response());
+		for (const mimeType of ['image/gif', 'image/heic', 'application/pdf']) {
+			expect(await extractFromAttachment({ question: 'q', images: [{ bytes: png, mimeType }] })).toBeNull();
+		}
+		expect(run).not.toHaveBeenCalled();
+		for (const mimeType of ['image/png', 'image/jpeg', 'image/webp']) {
+			expect(await extractFromAttachment({ question: 'q', images: [{ bytes: png, mimeType }] })).not.toBeNull();
+		}
+		expect(run).toHaveBeenCalledTimes(3);
 	});
 
 	test('returns null when no binding is registered', async () => {
