@@ -3,8 +3,8 @@ import { InputFile } from 'grammy-types';
 import CloudFlareService from '@/service/openai/CloudFlareService.ts';
 import { createVisionHandler, replyWithNothingToProcess } from './HandlerUtils.ts';
 
-const CHAT_COMMAND = 'deepseek';
-const CHAT_COMMAND_PATTERN = /^deepseek:/i;
+const CHAT_COMMAND = 'qwen';
+const CHAT_COMMAND_PATTERN = /^qwen:/i;
 const IMAGE_COMMAND_PATTERN = /^(cloudflareimage|image):\s*/i;
 
 const handleCloudflareChat = createVisionHandler({

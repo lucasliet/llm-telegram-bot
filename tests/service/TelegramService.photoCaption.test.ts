@@ -193,6 +193,37 @@ Deno.test('replyTextContent falls back to free model for non-admin with restrict
 	restoreKv();
 });
 
+Deno.test('replyTextContent tells an admin how to switch when the stored model no longer exists', async () => {
+	mockDenoEnv({ ADMIN_USER_IDS: '1' });
+	const restoreKv = stubKvWithCurrentModel('/kimi');
+
+	const ctx: any = {
+		message: { message_id: 7 },
+		reply: spy(() => Promise.resolve()),
+		extractContextKeys: spy(() =>
+			Promise.resolve({
+				userId: 1,
+				userKey: 'user:1',
+				contextMessage: 'oi',
+				photos: undefined,
+				caption: undefined,
+				quote: undefined,
+			})
+		),
+	};
+
+	const TelegramService = (await import('../../src/service/TelegramService.ts')).default;
+	await TelegramService.replyTextContent(ctx);
+
+	assertEquals(ctx.reply.calls.length, 1);
+	const [text, options] = ctx.reply.calls[0].args;
+	assertEquals(text.includes('(/kimi) não está mais disponível'), true);
+	assertEquals(text.includes('/qwen'), true);
+	assertEquals(options, { reply_to_message_id: 7 });
+
+	restoreKv();
+});
+
 Deno.test('extractContextKeys keeps only the largest photo size, image documents and other files', async () => {
 	const { Context } = await import('grammy');
 	await import('../../src/prototype/ContextExtensionPrototype.ts');
