@@ -15,7 +15,7 @@ O projeto usa Node.js 22, npm, Wrangler, Biome e Vitest; não há mais Deno. O a
 
 ```bash
 npm ci
-npm run verify   # lint, tipos, testes e empacotamento do worker
+npm run verify   # lint, tipos, testes com cobertura e empacotamento do worker
 ```
 
 > **Nota:** O acesso de rede do ambiente depende da política configurada. Com a política padrão, `registry.npmjs.org` e `npm.jsr.io` (usado pelos pacotes

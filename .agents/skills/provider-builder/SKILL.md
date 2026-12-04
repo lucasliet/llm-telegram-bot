@@ -102,5 +102,5 @@ bot.hears(
 
 - **No Comments**: Write self-documenting code.
 - **TSDocs**: Required for all classes and functions.
-- **Verify**: Always run `npm run verify` (Biome, types, tests, bundle) before finalizing.
+- **Verify**: Always run `npm run verify` (Biome, types, tests with coverage thresholds, bundle) before finalizing.
 - **Surgical Edits**: Use `replace` to modify existing files.

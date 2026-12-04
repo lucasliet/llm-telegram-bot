@@ -23,9 +23,10 @@
 - `npm run dev:worker`: runs the worker locally on workerd (`wrangler dev`; the Workers AI binding is remote, so it needs `npx wrangler login` or `CLOUDFLARE_API_TOKEN`); `npm run deploy` deploys to Cloudflare Workers.
 - `npm run build`: bundles `src/worker.ts` into `dist/` without deploying (`wrangler deploy --dry-run`).
 - `npm test`: runs the Vitest suite inside workerd; `npx vitest run tests/service/TelegramService.test.ts` runs a specific file.
+- `npm run test:coverage`: runs the suite with Istanbul coverage over `src/` (text summary plus `coverage/lcov.info`); it fails below the thresholds in `vitest.config.ts` (95% statements, lines and functions; 90% branches).
 - `npm run lint` / `npm run format`: Biome check (lint + formatting) and its auto-fix.
 - `npm run typecheck`: regenerates `worker-configuration.d.ts` (`wrangler types`) and runs `tsc --noEmit`.
-- `npm run verify`: lint, typecheck, tests and bundle, the same sequence CI runs. Run it before finishing a change.
+- `npm run verify`: lint, typecheck, tests with coverage and bundle, the same sequence CI runs. Run it before finishing a change.
 
 ## Coding Style & Naming Conventions
 
@@ -40,7 +41,8 @@
 - Framework: Vitest (`describe`/`test`/`expect`/`vi`) in `tests/`, mirroring `src/` structure; filenames end with `.test.ts`.
 - Tests run inside workerd through `@cloudflare/vitest-plugin`, with the bindings from `wrangler.jsonc` (Workers AI is never called: tests inject a stand-in).
 - `tests/setup.ts` runs before every test file (it lets the lz4 codec behind `ChatRepository` compile its WebAssembly inside the test pool); shared mocks live in `tests/test_helpers.ts` (`mockEnv` sets `process.env`).
-- Run all: `npm test`. Targeted runs: `npx vitest run <file>`.
+- Run all: `npm test`. Targeted runs: `npx vitest run <file>`. Coverage: `npm run test:coverage` (CI runs it and uploads `coverage/lcov.info` to Coveralls).
+- New code must keep coverage above the thresholds; tests assert current behaviour. A known bug is documented with `test.fails` asserting the correct behaviour, never pinned as expected.
 
 ## Commit & Pull Request Guidelines
 

@@ -29,7 +29,7 @@ Application bootstrap, startup scripts, and webhook configuration for the Hono H
 - `src/main.ts` - Local entrypoint: runs the bot in long polling on Node.js (no HTTP server)
 - `scripts/` - Node.js scripts: `copilot-login.ts` (Copilot device flow) and `register-webhook.ts`
 - `wrangler.jsonc` - Worker configuration: KV, Workers AI and Queue bindings, vars, static assets
-- `package.json` - npm scripts (`dev`, `dev:worker`, `deploy`, `test`, `lint`, `typecheck`, `verify`)
+- `package.json` - npm scripts (`dev`, `dev:worker`, `deploy`, `test`, `test:coverage`, `lint`, `typecheck`, `verify`)
 
 ### 2. Handler Layer
 
@@ -242,7 +242,10 @@ npm run dev
 # Run the worker locally on workerd
 npm run dev:worker
 
-# Lint, typecheck, tests and bundle
+# Tests with coverage report
+npm run test:coverage
+
+# Lint, typecheck, tests with coverage and bundle
 npm run verify
 ```
 

@@ -1,5 +1,7 @@
 # Instruções
 
+[![Coverage Status](https://coveralls.io/repos/github/lucasliet/llm-telegram-bot/badge.svg?branch=main)](https://coveralls.io/github/lucasliet/llm-telegram-bot?branch=main)
+
 acesse o bot via telegram [@llm_gemini_bot](https://t.me/llm_gemini_bot)
 
 esse bot utiliza o modelo gratuito do OpenRouter para responder as mensagens por padrão, para uso de outros modelos é necessário implantar código no seu
@@ -128,8 +130,17 @@ Para executar um teste específico:
 npx vitest run tests/service/TelegramService.test.ts
 ```
 
-Os testes usam [Vitest](https://vitest.dev/) e rodam dentro do workerd, o mesmo runtime de produção. `npm run verify` executa lint, checagem de tipos, testes
-e o empacotamento do worker, a mesma sequência do CI.
+Para gerar o relatório de cobertura (Istanbul; resumo no terminal e `coverage/lcov.info`):
+
+```bash
+npm run test:coverage
+```
+
+A suíte falha se a cobertura de `src/` cair abaixo de 95% em statements, linhas e funções ou de 90% em branches (`coverage.thresholds` no
+`vitest.config.ts`). O CI envia o relatório ao [Coveralls](https://coveralls.io/github/lucasliet/llm-telegram-bot).
+
+Os testes usam [Vitest](https://vitest.dev/) e rodam dentro do workerd, o mesmo runtime de produção. `npm run verify` executa lint, checagem de
+tipos, testes com cobertura e o empacotamento do worker, a mesma sequência do CI.
 
 ### Estrutura de testes
 
@@ -139,11 +150,13 @@ Os testes estão organizados na pasta `tests/` e seguem a mesma estrutura do có
 - `tests/repository/` - Testes para o acesso e armazenamento de dados
 - `tests/handlers/` - Testes para os handlers que processam comandos específicos
 - `tests/prototype/`, `tests/util/` e `tests/adapter/` - Testes para as extensões de contexto, utilitários e adaptadores
-- `tests/worker.test.ts` e `tests/main.test.ts` - Testes dos pontos de entrada
+- `tests/worker*.test.ts`, `tests/app*.test.ts` e `tests/main*.test.ts` - Testes dos pontos de entrada
+- Arquivos `*.coverage.test.ts` complementam os testes de cada módulo com os casos que faltavam para a cobertura; bugs conhecidos ficam registrados
+  com `test.fails`, que descreve o comportamento correto e passa a falhar quando o bug é corrigido
 
 ### Integração Contínua
 
 Este projeto utiliza GitHub Actions para executar testes automaticamente em cada push para a branch `main` e em pull requests para ela; em pushes na `main`, o mesmo
-workflow faz o deploy no Cloudflare Workers depois que os testes passam. O workflow está configurado em `.github/workflows/tests.yml`.
+workflow faz o deploy no Cloudflare Workers depois que os testes passam. O workflow está configurado em `.github/workflows/tests.yml` e envia o relatório de cobertura ao Coveralls.
 
 Para verificar o status das execuções de CI, consulte a aba "Actions" no repositório do GitHub.
