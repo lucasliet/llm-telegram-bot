@@ -209,7 +209,7 @@ Interações Premium:
 
 		const modelHandlers: Record<ModelCommand, () => Promise<void>> = {
 			'/gpt': () => handleGithubCopilot(ctx, `gpt: ${promptText ?? ''}`),
-			'/kimi': () => handleCloudflare(ctx, `kimi: ${promptText ?? ''}`),
+			'/deepseek': () => handleCloudflare(ctx, `deepseek: ${promptText ?? ''}`),
 			'/gemini': () => handleVertex(ctx, `gemini: ${promptText ?? ''}`),
 			'/zai': () => handleZai(ctx, `zai: ${promptText ?? ''}`),
 			'/glm': () => handleZai(ctx, `glm: ${promptText ?? ''}`),

@@ -1,6 +1,7 @@
 import type { Bot } from 'grammy';
 import type { Update } from 'grammy-types';
 import { createBot, createWebhookApp, type MyContext } from '@/app.ts';
+import { setWorkersAi, type WorkersAiBinding } from '@/config/WorkersAi.ts';
 import { CloudflareKeyValueStore, KVNamespaceBinding, setKeyValueStore } from '@/repository/KeyValueStore.ts';
 
 /**
@@ -31,6 +32,7 @@ export interface UpdateQueueBatch {
  */
 export interface WorkerEnv {
 	KV: KVNamespaceBinding;
+	AI: WorkersAiBinding;
 	UPDATES_QUEUE: UpdateQueueBinding;
 }
 
@@ -84,6 +86,7 @@ export default {
 
 	async queue(batch: UpdateQueueBatch, env: WorkerEnv): Promise<void> {
 		setKeyValueStore(new CloudflareKeyValueStore(env.KV));
+		setWorkersAi(env.AI);
 		const initializedBot = await loadBot();
 		for (const message of batch.messages) {
 			await processQueuedUpdate(initializedBot, message);

@@ -42,9 +42,9 @@ export const userKeyboard = InlineKeyboard.from(
  * Help message for admin users (all commands)
  */
 export const adminHelpMessage = `*Comandos inline*:
-\\- \`cloudflareImage:\` mensagem \\- Gera imagens com __Stable Diffusion__
+\\- \`cloudflareImage:\` mensagem \\- Gera imagens com __FLUX\\.2 klein__
 \\- \`gptImage:\` mensagem \\- Gera imagens com __DALL\\-e__
-\\- \`kimi:\` mensagem \\- Faz uma pergunta usando o modelo __Kimi K2\\.7 Code__ pela __Cloudflare__
+\\- \`deepseek:\` mensagem \\- Faz uma pergunta usando o modelo __DeepSeek V4\\.1 Flash__ pela __Cloudflare__
 \\- \`gpt:\` mensagem \\- Gera texto com __GPT 5 mini__ pelo __Copilot__
 \\- \`free:\` mensagem \\- Faz uma pergunta usando o modelo gratuito do *OpenRouter*
 \\- \`opencode:\` mensagem \\- Faz uma pergunta usando o __MiMo V2\\.6 Flash__ pelo __OpenCode Go__

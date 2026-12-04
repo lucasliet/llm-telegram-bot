@@ -33,8 +33,6 @@ jobs:
           ADMIN_USER_IDS: '12345|67890'
           OPENAI_API_KEY: 'sk-1234567890'
           BOT_TOKEN: '1234567890:ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-          CLOUDFLARE_API_KEY: '1234567890'
-          CLOUDFLARE_ACCOUNT_ID: '1234567890'
 
       - name: Create coverage report
         run: deno coverage coverage --lcov > coverage.lcov

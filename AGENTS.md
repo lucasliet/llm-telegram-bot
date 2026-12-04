@@ -3,7 +3,7 @@
 ## Project Structure & Module Organization
 
 - `src/app.ts`: grammy bot + Hono webhook app (runtime-agnostic, no Deno-only APIs).
-- `worker.ts`: Cloudflare Workers entrypoint (production); `wrangler.jsonc` holds the KV binding, vars and assets.
+- `worker.ts`: Cloudflare Workers entrypoint (production); `wrangler.jsonc` holds the KV and Workers AI bindings, vars and assets.
 - `main.ts`: local entrypoint (long polling) and `copilot-login`.
 - `src/`: production code
   - `handlers/`: command and model handlers (suffix `Handler`)

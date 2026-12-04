@@ -18,9 +18,8 @@ export const openRouterModels = {
 };
 
 export const cloudflareModels = {
-	imageModel: '@cf/black-forest-labs/flux-1-schnell',
-	textModel: '@cf/moonshotai/kimi-k2.7-code',
-	visionTextModel: '@cf/llava-hf/llava-1.5-7b-hf',
+	imageModel: '@cf/black-forest-labs/flux-2-klein-9b',
+	textModel: '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
 	sttModel: '@cf/openai/whisper-large-v3-turbo',
 };
 
@@ -49,7 +48,7 @@ export const luaModels = {
  */
 export const MODEL_COMMANDS = [
 	'/gpt',
-	'/kimi',
+	'/deepseek',
 	'/zai',
 	'/glm',
 	'/glmflash',

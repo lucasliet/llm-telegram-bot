@@ -1,36 +1,41 @@
-import process from 'node:process';
 import OpenAi from 'openai';
 import OpenAiService from '@/service/openai/OpenAIService.ts';
-import { addContentToChatHistory, getChatHistory } from '@/repository/ChatRepository.ts';
 import { cloudflareModels } from '@/config/models.ts';
-import { downloadTelegramFile } from '../TelegramService.ts';
-import { encodeBase64 } from 'base64';
+import { getWorkersAi } from '@/config/WorkersAi.ts';
+import { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
+import { decodeBase64, encodeBase64 } from 'base64';
 
-const getCloudflareAccountId = () => process.env.CLOUDFLARE_ACCOUNT_ID as string;
-const getCloudflareApiKey = () => process.env.CLOUDFLARE_API_KEY as string;
+const { imageModel, sttModel, textModel } = cloudflareModels;
 
-const { imageModel, visionTextModel, sttModel } = cloudflareModels;
+const CLOUDFLARE_MAX_TOKENS = 128000;
+const IMAGE_SIDE_PIXELS = '1024';
 
-const CLOUDFLARE_MAX_TOKENS = 256000;
-
-const REQUEST_OPTIONS = {
-	method: 'POST' as const,
-	headers: {
-		'Content-Type': 'application/json',
-		'Authorization': `Bearer ${getCloudflareApiKey()}`,
-	},
-};
+/**
+ * Serve an OpenAI SDK chat completion request through the Workers AI binding,
+ * which accepts the Chat Completions format and answers in it (as SSE when streaming).
+ * Binding failures become an error response so the SDK reports the original message.
+ * @param _url - Ignored, the binding needs no endpoint
+ * @param init - Request carrying the Chat Completions JSON body
+ * @returns Response in the format the OpenAI SDK expects
+ */
+async function runChatCompletion(_url: string | URL | Request, init?: RequestInit): Promise<Response> {
+	try {
+		const { model, ...inputs } = JSON.parse(String(init?.body));
+		const result = await getWorkersAi().run(model, inputs);
+		return inputs.stream ? new Response(result as ReadableStream, { headers: { 'content-type': 'text/event-stream' } }) : Response.json(result);
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		return Response.json({ error: { message } }, { status: 500 });
+	}
+}
 
 class CloudFlareService extends OpenAiService {
 	constructor(
-		model: string = cloudflareModels.textModel,
+		model: string = textModel,
 		maxTokens: number = CLOUDFLARE_MAX_TOKENS,
 	) {
 		super(
-			new OpenAi({
-				apiKey: getCloudflareApiKey(),
-				baseURL: `https://api.cloudflare.com/client/v4/accounts/${getCloudflareAccountId()}/ai/v1`,
-			}),
+			new OpenAi({ apiKey: 'workers-ai-binding', fetch: runChatCompletion, maxRetries: 0 }),
 			model,
 			true,
 			maxTokens,
@@ -38,77 +43,45 @@ class CloudFlareService extends OpenAiService {
 	}
 
 	/**
-	 * Generate text from an image using the Cloudflare-native vision endpoint.
-	 * Named differently from OpenAiService.generateTextFromImage because the parameter
-	 * and return types differ (single photo + string vs multiple photos + StreamReplyResponse).
+	 * Generate text from images, always inlining them as base64 so the Telegram file URL (which holds the bot token) never leaves the worker.
 	 * @param userKey - User identifier for chat history
 	 * @param quote - Optional quote to include in context
-	 * @param photoUrl - Promise resolving to the photo URL
-	 * @param prompt - Text prompt to accompany the image
-	 * @returns Generated text response
+	 * @param photosUrl - Promises resolving to the photo URLs
+	 * @param prompt - Text prompt to accompany the images
+	 * @returns Streaming reply
 	 */
-	async generateVisionText(
+	override generateTextFromImage(
 		userKey: string,
 		quote: string = '',
-		photoUrl: Promise<string>,
+		photosUrl: Promise<string>[],
 		prompt: string,
-	): Promise<string> {
-		const geminiHistory = await getChatHistory(userKey);
-
-		const requestPrompt = quote ? `quote: "${quote}"\n\n${prompt}` : prompt;
-
-		const photoBinaryArray = await downloadTelegramFile(await photoUrl);
-
-		const apiResponse = await fetch(
-			`https://api.cloudflare.com/client/v4/accounts/${getCloudflareAccountId()}/ai/run/${visionTextModel}`,
-			{
-				...REQUEST_OPTIONS,
-				body: JSON.stringify({
-					prompt: requestPrompt,
-					image: Array.from(photoBinaryArray),
-					max_tokens: CLOUDFLARE_MAX_TOKENS,
-				}),
-			},
-		);
-
-		if (!apiResponse.ok) {
-			const errorBody = await apiResponse.text().catch(() => '');
-			throw new Error(`Failed to generate text: ${apiResponse.statusText} ${errorBody}`);
-		}
-		const { result: { description } } = await apiResponse.json();
-
-		addContentToChatHistory(geminiHistory, requestPrompt, description, userKey);
-
-		return description;
+	): Promise<StreamReplyResponse> {
+		return super.generateTextFromImage(userKey, quote, photosUrl, prompt, true);
 	}
 
 	/**
-	 * Generate an image using Cloudflare-native /ai/run/ endpoint.
+	 * Generate an image with the Workers AI image model, which only accepts multipart input.
 	 * Named differently from OpenAiService.generateImage because the return type differs (Uint8Array vs string[]).
 	 * @param prompt - Text prompt describing the desired image
-	 * @returns Generated image as Uint8Array
+	 * @returns Generated image bytes
 	 */
 	async generateImageBinary(prompt: string): Promise<Uint8Array> {
-		const response = await fetch(
-			`https://api.cloudflare.com/client/v4/accounts/${getCloudflareAccountId()}/ai/run/${imageModel}`,
-			{
-				...REQUEST_OPTIONS,
-				body: JSON.stringify({ prompt }),
-			},
-		);
+		const form = new FormData();
+		form.append('prompt', prompt);
+		form.append('width', IMAGE_SIDE_PIXELS);
+		form.append('height', IMAGE_SIDE_PIXELS);
+		const multipart = new Response(form);
 
-		if (!response.ok) {
-			throw new Error(`Failed to generate image: ${response.statusText}}`);
-		}
+		const { image } = await getWorkersAi().run(imageModel, {
+			multipart: { body: multipart.body, contentType: multipart.headers.get('content-type') },
+		}) as { image: string };
 
-		const { result: { image } } = await response.json();
-
-		return Uint8Array.from(atob(image), (m) => m.codePointAt(0)!);
+		return decodeBase64(image);
 	}
 
 	/**
-	 * Transcribe audio to text using Cloudflare-native /ai/run/ endpoint.
-	 * @param audioFile - Promise resolving to audio file as Uint8Array
+	 * Transcribe audio to text with the Workers AI speech recognition model.
+	 * @param audioFile - Promise resolving to the audio bytes
 	 * @param _audioFileUrl - Unused, matches parent signature for compatibility
 	 * @returns Transcribed text
 	 */
@@ -116,71 +89,30 @@ class CloudFlareService extends OpenAiService {
 		audioFile: Promise<Uint8Array>,
 		_audioFileUrl?: string,
 	): Promise<string> {
-		const audioData = await audioFile;
-		const base64Audio = encodeBase64(audioData);
-
-		const response = await fetch(
-			`https://api.cloudflare.com/client/v4/accounts/${getCloudflareAccountId()}/ai/run/${sttModel}`,
-			{
-				method: 'POST',
-				headers: {
-					'Authorization': `Bearer ${getCloudflareApiKey()}`,
-					'Content-Type': 'application/json',
-				},
-				body: JSON.stringify({ audio: base64Audio }),
-			},
-		);
-
-		if (!response.ok) {
-			const errorText = await response.text();
-			throw new Error(`Failed to transcribe audio: ${response.status} ${response.statusText} - ${errorText}`);
-		}
-
-		const { result: { text } } = await response.json();
+		const { text } = await getWorkersAi().run(sttModel, { audio: encodeBase64(await audioFile) }) as { text: string };
 
 		return text;
 	}
 
 	/**
-	 * Convert files to Markdown format using Cloudflare /ai/tomarkdown endpoint.
+	 * Convert files to Markdown with the Workers AI markdown conversion.
 	 * @param fileDataList - Array of file data with content and fileName
-	 * @returns Markdown text
+	 * @returns Markdown of every file, separated by blank lines
 	 */
 	async transcribeFile(
 		fileDataList: { content: Promise<Uint8Array>; fileName: string }[],
 	): Promise<string> {
-		const formData = new FormData();
-
-		for (const fileData of fileDataList) {
-			try {
-				const fileContent = new Uint8Array(await fileData.content);
-				const file = new File([fileContent], fileData.fileName, {
-					type: 'application/octet-stream',
-				});
-				formData.append('files', file);
-			} catch (error) {
-				console.error(`Erro ao processar arquivo: ${error instanceof Error ? error.message : error}`);
-				throw new Error(`Falha ao processar arquivo: ${error instanceof Error ? error.message : error}`);
-			}
-		}
-
-		const response = await fetch(
-			`https://api.cloudflare.com/client/v4/accounts/${getCloudflareAccountId()}/ai/tomarkdown`,
-			{
-				method: 'POST',
-				headers: {
-					Authorization: `Bearer ${getCloudflareApiKey()}`,
-				},
-				body: formData,
-			},
+		const files = await Promise.all(
+			fileDataList.map(async ({ content, fileName }) => ({ name: fileName, blob: new Blob([new Uint8Array(await content)]) })),
 		);
 
-		if (!response.ok) {
-			throw new Error(`Falha ao converter para markdown: ${response.statusText}`);
+		const conversions = await getWorkersAi().toMarkdown(files);
+		const failed = conversions.find(({ format }) => format === 'error');
+		if (failed) {
+			throw new Error(`Falha ao converter ${failed.name} para markdown: ${failed.error}`);
 		}
 
-		const result = await response.json();
-		return result.result.data;
+		return conversions.map(({ data }) => data).join('\n\n');
 	}
 }
 

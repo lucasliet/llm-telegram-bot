@@ -10,8 +10,6 @@ Deno.test(
 				OPENROUTER_API_KEY: 'r',
 				PERPLEXITY_API_KEY: 'p',
 				COPILOT_GITHUB_TOKEN: 'c',
-				CLOUDFLARE_API_KEY: 'k',
-				CLOUDFLARE_ACCOUNT_ID: 'acc',
 			})[k] || env(k)) as any;
 		try {
 			const Gemini = (await import('../../src/service/openai/GeminiService.ts'))
