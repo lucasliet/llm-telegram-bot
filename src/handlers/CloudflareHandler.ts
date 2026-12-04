@@ -2,14 +2,18 @@ import { Context } from 'grammy';
 import { InputFile } from 'grammy-types';
 import CloudFlareService from '@/service/openai/CloudFlareService.ts';
 import { createVisionHandler, replyWithNothingToProcess } from './HandlerUtils.ts';
+import { cloudflareModels } from '@/config/models.ts';
 
-const CHAT_COMMAND = 'qwen';
-const CHAT_COMMAND_PATTERN = /^qwen:/i;
+const CHAT_COMMAND_PATTERN = /^(gemma|qwen):/i;
 const IMAGE_COMMAND_PATTERN = /^(cloudflareimage|image):\s*/i;
 
 const handleCloudflareChat = createVisionHandler({
-	defaultCommand: CHAT_COMMAND,
-	createService: () => new CloudFlareService(),
+	modelMap: {
+		gemma: cloudflareModels.textModel,
+		qwen: cloudflareModels.qwenModel,
+	},
+	defaultCommand: 'gemma',
+	createService: (model) => new CloudFlareService(model),
 });
 
 /**
@@ -44,5 +48,5 @@ export function handleCloudflare(
 		return replyWithGeneratedImage(ctx, message.replace(IMAGE_COMMAND_PATTERN, '').trim());
 	}
 
-	return handleCloudflareChat(ctx, message.replace(CHAT_COMMAND_PATTERN, `${CHAT_COMMAND}:`) || undefined);
+	return handleCloudflareChat(ctx, message.replace(CHAT_COMMAND_PATTERN, (prefix) => prefix.toLowerCase()) || undefined);
 }
