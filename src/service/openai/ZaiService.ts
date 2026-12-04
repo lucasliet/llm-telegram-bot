@@ -1,7 +1,7 @@
 import process from 'node:process';
 import OpenAi from 'openai';
+import type { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
 import OpenAiService from './OpenAIService.ts';
-import { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
 
 const getZhipuApiKey = () => process.env.ZHIPU_API_KEY as string;
 
@@ -19,12 +19,7 @@ export default class ZaiService extends OpenAiService {
 	/**
 	 * Sends the image as base64 because the Z.ai API cannot download Telegram file URLs
 	 */
-	override generateTextFromImage(
-		userKey: string,
-		quote: string | undefined,
-		photosUrl: Promise<string>[],
-		prompt: string,
-	): Promise<StreamReplyResponse> {
+	override generateTextFromImage(userKey: string, quote: string | undefined, photosUrl: Promise<string>[], prompt: string): Promise<StreamReplyResponse> {
 		return super.generateTextFromImage(userKey, quote, photosUrl, prompt, true);
 	}
 }

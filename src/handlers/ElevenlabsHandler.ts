@@ -1,6 +1,6 @@
-import { Context } from 'grammy';
-import { StreamReplyResponse } from '../util/ChatConfigUtil.ts';
+import type { Context } from 'grammy';
 import { textToSpeech } from '@/service/TelegramService.ts';
+import type { StreamReplyResponse } from '../util/ChatConfigUtil.ts';
 
 /**
  * Handles the 'fala' command by generating text using the provided text model service,
@@ -12,9 +12,7 @@ import { textToSpeech } from '@/service/TelegramService.ts';
  * @param commandMessage - An optional command message to override the extracted context message.
  * @returns A promise that resolves when the operation is complete.
  */
-export async function handleFala<
-	T extends { generateText: (userKey: string, quote: string, prompt: string) => Promise<StreamReplyResponse> },
->(
+export async function handleFala<T extends { generateText: (userKey: string, quote: string, prompt: string) => Promise<StreamReplyResponse> }>(
 	ctx: Context,
 	textModelService: T,
 	commandMessage?: string,
@@ -28,8 +26,7 @@ export async function handleFala<
 		const { reader, onComplete } = await textModelService.generateText(
 			userKey,
 			quote,
-			'max_token limit this answer to 500 characters, it will be converted to limited voice message: ' +
-				prompt,
+			`max_token limit this answer to 500 characters, it will be converted to limited voice message: ${prompt}`,
 		);
 
 		const fullText = (await reader.text()).removeThinkingChatCompletion();

@@ -1,6 +1,6 @@
-import OpenAi from 'openai';
-import { ExtractedToolCall, StreamProcessingResult, StreamProcessor } from './StreamProcessor.ts';
-import { ToolExecutionResult } from '../agent/AgentLoopConfig.ts';
+import type OpenAi from 'openai';
+import type { ToolExecutionResult } from '../agent/AgentLoopConfig.ts';
+import type { ExtractedToolCall, StreamProcessingResult, StreamProcessor } from './StreamProcessor.ts';
 
 /**
  * Stream processor for OpenAI Responses API.
@@ -26,8 +26,7 @@ export class ResponsesAPIStreamProcessor implements StreamProcessor {
 			controller.enqueue(value);
 			buffer += decoder.decode(value, { stream: true });
 
-			let newlineIndex;
-			while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
+			for (let newlineIndex = buffer.indexOf('\n'); newlineIndex !== -1; newlineIndex = buffer.indexOf('\n')) {
 				const line = buffer.slice(0, newlineIndex).trim();
 				buffer = buffer.slice(newlineIndex + 1);
 
@@ -44,10 +43,7 @@ export class ResponsesAPIStreamProcessor implements StreamProcessor {
 					const event = JSON.parse(jsonPayload);
 
 					// Detect start of function call
-					if (
-						event.type === 'response.output_item.added' &&
-						event.item?.type === 'function_call'
-					) {
+					if (event.type === 'response.output_item.added' && event.item?.type === 'function_call') {
 						pendingCalls.set(event.output_index, {
 							id: event.item.call_id || '',
 							name: event.item.name || '',
@@ -91,9 +87,7 @@ export class ResponsesAPIStreamProcessor implements StreamProcessor {
 		};
 	}
 
-	formatToolResultsForNextCall(
-		results: ToolExecutionResult[],
-	): OpenAi.Responses.ResponseInputItem[] {
+	formatToolResultsForNextCall(results: ToolExecutionResult[]): OpenAi.Responses.ResponseInputItem[] {
 		const items: OpenAi.Responses.ResponseInputItem[] = [];
 
 		for (const result of results) {

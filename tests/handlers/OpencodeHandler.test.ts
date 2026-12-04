@@ -1,74 +1,73 @@
-import { assertEquals } from 'asserts';
-import { spy } from 'mock';
+import { expect, test, vi } from 'vitest';
 
-Deno.test('OpencodeHandler streams text path', async () => {
+test('OpencodeHandler streams text path', async () => {
 	const ctx: any = {
-		streamReply: spy(() => Promise.resolve()),
-		replyWithVisionNotSupportedByModel: spy(() => Promise.resolve()),
-		extractContextKeys: spy(() =>
+		streamReply: vi.fn(() => Promise.resolve()),
+		replyWithVisionNotSupportedByModel: vi.fn(() => Promise.resolve()),
+		extractContextKeys: vi.fn(() =>
 			Promise.resolve({
 				userKey: 'user:1',
 				contextMessage: 'opencode: hi',
 				photos: undefined,
 				caption: undefined,
 				quote: undefined,
-			})
+			}),
 		),
 	};
 	await import('../../src/service/TelegramService.ts');
 	const mod = await import('../../src/handlers/OpencodeHandler.ts');
 	const svc = await import('../../src/service/openai/OpencodeService.ts');
-	(svc.default as any).prototype.generateText = spy(() =>
-		Promise.resolve({ reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (s: string) => s })
+	(svc.default as any).prototype.generateText = vi.fn(() =>
+		Promise.resolve({ reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (s: string) => s }),
 	);
 	await mod.handleOpencode(ctx);
-	assertEquals(ctx.streamReply.calls.length, 1);
+	expect(ctx.streamReply).toHaveBeenCalledTimes(1);
 });
 
-Deno.test('OpencodeHandler routes spark prefix to muse-spark model', async () => {
+test('OpencodeHandler routes spark prefix to muse-spark model', async () => {
 	const ctx: any = {
-		streamReply: spy(() => Promise.resolve()),
-		replyWithVisionNotSupportedByModel: spy(() => Promise.resolve()),
-		extractContextKeys: spy(() =>
+		streamReply: vi.fn(() => Promise.resolve()),
+		replyWithVisionNotSupportedByModel: vi.fn(() => Promise.resolve()),
+		extractContextKeys: vi.fn(() =>
 			Promise.resolve({
 				userKey: 'user:1',
 				contextMessage: 'spark: hi',
 				photos: undefined,
 				caption: undefined,
 				quote: undefined,
-			})
+			}),
 		),
 	};
 	await import('../../src/service/TelegramService.ts');
 	const mod = await import('../../src/handlers/OpencodeHandler.ts');
 	const svc = await import('../../src/service/openai/OpencodeService.ts');
 	const models = (await import('../../src/config/models.ts')).opencodeModels;
-	const generateText = spy(function (this: any) {
+	const generateText = vi.fn(function (this: any) {
 		return Promise.resolve({ reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (s: string) => s });
 	});
 	(svc.default as any).prototype.generateText = generateText;
 	await mod.handleOpencode(ctx);
-	assertEquals(ctx.streamReply.calls.length, 1);
-	assertEquals((generateText.calls[0] as any).self.model, models.museSpark);
+	expect(ctx.streamReply).toHaveBeenCalledTimes(1);
+	expect(generateText.mock.contexts[0].model).toEqual(models.museSpark);
 });
 
-Deno.test('OpencodeHandler streams image generation flow', async () => {
+test('OpencodeHandler streams image generation flow', async () => {
 	const ctx: any = {
-		streamReply: spy(() => Promise.resolve()),
-		replyWithVisionNotSupportedByModel: spy(() => Promise.resolve()),
-		extractContextKeys: spy(() =>
-			Promise.resolve({ userKey: 'user:1', contextMessage: undefined, photos: [{}], caption: 'opencode: caption', quote: undefined })
+		streamReply: vi.fn(() => Promise.resolve()),
+		replyWithVisionNotSupportedByModel: vi.fn(() => Promise.resolve()),
+		extractContextKeys: vi.fn(() =>
+			Promise.resolve({ userKey: 'user:1', contextMessage: undefined, photos: [{}], caption: 'opencode: caption', quote: undefined }),
 		),
 	};
 	const fu = await import('../../src/util/FileUtils.ts');
-	(fu.FileUtils as any).getTelegramFilesUrl = spy(() => ['https://file/1']);
+	(fu.FileUtils as any).getTelegramFilesUrl = vi.fn(() => ['https://file/1']);
 	await import('../../src/service/TelegramService.ts');
 	const mod = await import('../../src/handlers/OpencodeHandler.ts');
 	const svc = await import('../../src/service/openai/OpencodeService.ts');
-	(svc.default as any).prototype.generateTextFromImage = spy(() =>
-		Promise.resolve({ reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (s: string) => s })
+	(svc.default as any).prototype.generateTextFromImage = vi.fn(() =>
+		Promise.resolve({ reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (s: string) => s }),
 	);
 	await mod.handleOpencode(ctx);
-	assertEquals(ctx.streamReply.calls.length, 1);
-	assertEquals((svc.default as any).prototype.generateTextFromImage.calls.length, 1);
+	expect(ctx.streamReply).toHaveBeenCalledTimes(1);
+	expect((svc.default as any).prototype.generateTextFromImage).toHaveBeenCalledTimes(1);
 });

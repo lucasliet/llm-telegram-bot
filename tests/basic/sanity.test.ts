@@ -1,5 +1,5 @@
-import { assertEquals } from 'asserts';
+import { expect, test } from 'vitest';
 
-Deno.test('Basic sanity test', () => {
-	assertEquals(1 + 1, 2);
+test('Basic sanity test', () => {
+	expect(1 + 1).toBe(2);
 });

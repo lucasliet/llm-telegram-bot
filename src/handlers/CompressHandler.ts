@@ -1,6 +1,6 @@
-import { Context } from 'grammy';
-import { ContextCompressorService } from '@/service/ContextCompressorService.ts';
+import type { Context } from 'grammy';
 import { getChatHistory, getCurrentModel, overwriteChatHistory } from '@/repository/ChatRepository.ts';
+import { ContextCompressorService } from '@/service/ContextCompressorService.ts';
 import { getServiceForCommand } from '@/util/ServiceFactory.ts';
 import '@/prototype/ContextExtensionPrototype.ts';
 
@@ -36,9 +36,10 @@ export async function handleCompress(ctx: Context): Promise<void> {
 		const reduction = result.tokensBefore - result.tokensAfter;
 		const reductionPercent = ((reduction / result.tokensBefore) * 100).toFixed(1);
 
-		const sizeMessage = reduction >= 0
-			? `📉 **Redução:** ${reduction.toLocaleString()} tokens (${reductionPercent}%)`
-			: `📈 **Aumento:** ${Math.abs(reduction).toLocaleString()} tokens (${Math.abs(Number(reductionPercent))}%)`;
+		const sizeMessage =
+			reduction >= 0
+				? `📉 **Redução:** ${reduction.toLocaleString()} tokens (${reductionPercent}%)`
+				: `📈 **Aumento:** ${Math.abs(reduction).toLocaleString()} tokens (${Math.abs(Number(reductionPercent))}%)`;
 
 		await ctx.reply(
 			`✅ Histórico comprimido com sucesso!\n\n` +

@@ -1,7 +1,7 @@
 import process from 'node:process';
 import OpenAi from 'openai';
-import OpenAiService from './OpenAIService.ts';
 import { perplexityModels } from '@/config/models.ts';
+import OpenAiService from './OpenAIService.ts';
 
 const getPerplexityApiKey = () => process.env.PERPLEXITY_API_KEY as string;
 const { textModel, reasoningModel } = perplexityModels;

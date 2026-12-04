@@ -1,6 +1,6 @@
-import { Context } from 'grammy';
+import type { Context } from 'grammy';
+import type { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
 import { FileUtils } from '@/util/FileUtils.ts';
-import { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
 
 export interface HandlerContext {
 	ctx: Context;
@@ -18,12 +18,7 @@ interface TextService {
 }
 
 interface VisionService extends TextService {
-	generateTextFromImage(
-		userKey: string,
-		quote: string | undefined,
-		photosUrl: Promise<string>[],
-		prompt: string,
-	): Promise<StreamReplyResponse>;
+	generateTextFromImage(userKey: string, quote: string | undefined, photosUrl: Promise<string>[], prompt: string): Promise<StreamReplyResponse>;
 }
 
 type ModelMap<T> = Record<string, T | undefined>;
@@ -79,12 +74,7 @@ export function createVisionHandler<T extends string>(options: VisionHandlerOpti
 
 		if (photos) {
 			const photosUrl = FileUtils.getTelegramFilesUrl(ctx, photos);
-			const response = await service.generateTextFromImage(
-				userKey,
-				quote,
-				photosUrl,
-				prompt || DEFAULT_IMAGE_PROMPT,
-			);
+			const response = await service.generateTextFromImage(userKey, quote, photosUrl, prompt || DEFAULT_IMAGE_PROMPT);
 			return ctx.streamReply(response);
 		}
 

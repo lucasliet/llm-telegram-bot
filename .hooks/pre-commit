@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+
+# Check only what is staged and never touch the index: partial commits stay partial.
+# Run `npm run format` to fix what this reports.
+npx --no-install biome check --staged --no-errors-on-unmatched

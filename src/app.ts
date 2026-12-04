@@ -1,14 +1,14 @@
 import process from 'node:process';
+import { type AutoChatActionFlavor, autoChatAction } from '@grammyjs/auto-chat-action';
+import { Bot, type Context, type MiddlewareFn } from 'grammy';
+import type { Update } from 'grammy/types';
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { Bot, Context, type MiddlewareFn } from 'grammy';
-import type { Update } from 'grammy-types';
-import { autoChatAction, AutoChatActionFlavor } from 'grammy-auto-chat-action';
-import TelegramService from '@/service/TelegramService.ts';
-import { clearChatHistory } from '@/repository/ChatRepository.ts';
-import { handleCompress } from '@/handlers/CompressHandler.ts';
-import { modelCommands } from '@/config/models.ts';
 import { adminHelpMessage, adminKeyboard, userHelpMessage, userKeyboard } from '@/config/KeyboardConfig.ts';
+import { modelCommands } from '@/config/models.ts';
+import { handleCompress } from '@/handlers/CompressHandler.ts';
+import { clearChatHistory } from '@/repository/ChatRepository.ts';
+import TelegramService from '@/service/TelegramService.ts';
 import { deriveWebhookSecret, isValidWebhookSecret, WEBHOOK_SECRET_HEADER } from '@/util/WebhookSecret.ts';
 
 import '@/prototype/StringExtensionPrototype.ts';
@@ -16,9 +16,7 @@ import '@/prototype/ContextExtensionPrototype.ts';
 import '@/prototype/ReadableStreamDefaultReaderPrototype.ts';
 
 const getToken = () => process.env.BOT_TOKEN as string;
-const getAdminUserIds = () =>
-	(process.env.ADMIN_USER_IDS as string)
-		.split('|').map((id) => parseInt(id));
+const getAdminUserIds = () => (process.env.ADMIN_USER_IDS as string).split('|').map((id) => parseInt(id, 10));
 
 export type MyContext = Context & AutoChatActionFlavor;
 
@@ -27,10 +25,7 @@ export type MyContext = Context & AutoChatActionFlavor;
  * @param bot - Bot instance receiving the handlers
  */
 function registerBotCommands(bot: Bot<MyContext>) {
-	bot.command(
-		'start',
-		(ctx) => ctx.reply('Olá, me envie uma mensagem para começarmos a conversar!'),
-	);
+	bot.command('start', (ctx) => ctx.reply('Olá, me envie uma mensagem para começarmos a conversar!'));
 	bot.command('help', (ctx) => {
 		const userId = ctx.from?.id;
 		const isAdmin = getAdminUserIds().includes(userId!);
@@ -41,14 +36,8 @@ function registerBotCommands(bot: Bot<MyContext>) {
 		return ctx.reply(message, { parse_mode: 'MarkdownV2', reply_markup: keyboard });
 	});
 
-	bot.command(
-		'currentmodel',
-		async (ctx) => ctx.reply(`Modelo atual: ${await TelegramService.getCurrentModel(ctx)}`),
-	);
-	bot.command(
-		'adminIds',
-		async (ctx) => getAdminUserIds().includes(ctx.from?.id!) && ctx.reply((await TelegramService.getAdminIds(ctx)).join('|')),
-	);
+	bot.command('currentmodel', async (ctx) => ctx.reply(`Modelo atual: ${await TelegramService.getCurrentModel(ctx)}`));
+	bot.command('adminIds', async (ctx) => getAdminUserIds().includes(ctx.from?.id as number) && ctx.reply((await TelegramService.getAdminIds(ctx)).join('|')));
 	bot.command('usage', (ctx) => TelegramService.getUsage(ctx));
 	bot.command('clear', (ctx) => clearChatHistoryHandler(ctx));
 	bot.command('compress', (ctx) => {
@@ -56,59 +45,23 @@ function registerBotCommands(bot: Bot<MyContext>) {
 		return handleCompress(ctx);
 	});
 
-	bot.hears(
-		/^(gemma|qwen|cloudflareImage):/gi,
-		(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callCloudflareModel),
-	);
-	bot.hears(
-		/^(fala):/gi,
-		(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callFala),
-	);
-	bot.hears(
-		/^(perplexity|reasonSearch|search):/gi,
-		(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callPerplexityModel),
-	);
-	bot.hears(
-		/^(gptImage):/gi,
-		(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callOpenAIModel),
-	);
-	bot.hears(
-		/^(gpt|gpt5|claude):/gi,
-		(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callGithubCopilotModel),
-	);
-	bot.hears(
-		/^(gemini):/gi,
-		(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callVertexModel),
-	);
-	bot.hears(
-		/^(pgpt|pgrok|po3|pclaude):/gi,
-		(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callOpenWebUIModel),
-	);
+	bot.hears(/^(gemma|qwen|cloudflareImage):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callCloudflareModel));
+	bot.hears(/^(fala):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callFala));
+	bot.hears(/^(perplexity|reasonSearch|search):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callPerplexityModel));
+	bot.hears(/^(gptImage):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callOpenAIModel));
+	bot.hears(/^(gpt|gpt5|claude):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callGithubCopilotModel));
+	bot.hears(/^(gemini):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callVertexModel));
+	bot.hears(/^(pgpt|pgrok|po3|pclaude):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callOpenWebUIModel));
 
-	bot.hears(
-		/^(free):/gi,
-		(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callOpenRouterModel),
-	);
+	bot.hears(/^(free):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callOpenRouterModel));
 
-	bot.hears(
-		/^(opencode|spark):/gi,
-		(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callOpencodeModel),
-	);
+	bot.hears(/^(opencode|spark):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callOpencodeModel));
 
-	bot.hears(
-		/^(zai|glm|glmflash):/gi,
-		(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callZaiModel),
-	);
+	bot.hears(/^(zai|glm|glmflash):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callZaiModel));
 
-	bot.hears(
-		/^(lua):/gi,
-		(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callLuaVisionModel),
-	);
+	bot.hears(/^(lua):/gi, (ctx) => TelegramService.callAdminModel(ctx, TelegramService.callLuaVisionModel));
 
-	bot.hears(
-		new RegExp(`^(${modelCommands.join('|')})$`),
-		async (ctx) => await TelegramService.setCurrentModel(ctx),
-	);
+	bot.hears(new RegExp(`^(${modelCommands.join('|')})$`), async (ctx) => await TelegramService.setCurrentModel(ctx));
 
 	bot.callbackQuery('/clear', async (ctx) => {
 		await clearChatHistoryHandler(ctx);
@@ -125,10 +78,7 @@ function registerBotCommands(bot: Bot<MyContext>) {
 		await ctx.answerCallbackQuery();
 	});
 
-	bot.on(
-		'message',
-		(ctx) => TelegramService.callModel(ctx, TelegramService.replyTextContent),
-	);
+	bot.on('message', (ctx) => TelegramService.callModel(ctx, TelegramService.replyTextContent));
 }
 
 /**

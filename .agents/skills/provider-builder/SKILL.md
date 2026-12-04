@@ -48,8 +48,8 @@ export default class MyProviderService extends OpenAiService {
 }
 ```
 
-Read env vars through `process.env` inside a function, never `Deno.env` or at module scope: tests and local runs set the variables after the
-modules are imported, and `src/` must stay free of Deno-only APIs to run on Cloudflare Workers.
+Read env vars through `process.env` inside a function, never at module scope: tests and local runs set the variables after the
+modules are imported.
 
 ### 3. Handler Layer (`src/handlers/`)
 
@@ -102,5 +102,5 @@ bot.hears(
 
 - **No Comments**: Write self-documenting code.
 - **TSDocs**: Required for all classes and functions.
-- **Deno Lint**: Always run `deno lint` before finalizing.
+- **Verify**: Always run `npm run verify` (Biome, types, tests, bundle) before finalizing.
 - **Surgical Edits**: Use `replace` to modify existing files.

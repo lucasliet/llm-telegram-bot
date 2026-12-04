@@ -1,8 +1,8 @@
+import type OpenAi from 'openai';
 import ToolService from '@/service/ToolService.ts';
-import OpenAi from 'openai';
-import { AgentLoopConfig, AgentLoopState, DEFAULT_AGENT_CONFIG, ToolExecutionResult } from './AgentLoopConfig.ts';
-import { ExtractedToolCall, StreamProcessor } from '../stream/StreamProcessor.ts';
 import { estimateTokens, shouldCompress } from '@/util/TokenEstimator.ts';
+import type { ExtractedToolCall, StreamProcessor } from '../stream/StreamProcessor.ts';
+import { type AgentLoopConfig, type AgentLoopState, DEFAULT_AGENT_CONFIG, type ToolExecutionResult } from './AgentLoopConfig.ts';
 
 /**
  * Executor for the Agent Loop.
@@ -14,10 +14,7 @@ import { estimateTokens, shouldCompress } from '@/util/TokenEstimator.ts';
 export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 	private config: AgentLoopConfig;
 	private streamProcessor: StreamProcessor;
-	private generateFn: (
-		messages: TMessage[],
-		...args: TGenerateArgs
-	) => Promise<ReadableStreamDefaultReader<Uint8Array>>;
+	private generateFn: (messages: TMessage[], ...args: TGenerateArgs) => Promise<ReadableStreamDefaultReader<Uint8Array>>;
 	private formatAsOpenAI: boolean;
 	private openai: OpenAi;
 	private userQuery: string;
@@ -26,10 +23,7 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 
 	constructor(
 		streamProcessor: StreamProcessor,
-		generateFn: (
-			messages: TMessage[],
-			...args: TGenerateArgs
-		) => Promise<ReadableStreamDefaultReader<Uint8Array>>,
+		generateFn: (messages: TMessage[], ...args: TGenerateArgs) => Promise<ReadableStreamDefaultReader<Uint8Array>>,
 		openai: OpenAi,
 		model: string,
 		maxTokens: number,
@@ -78,18 +72,12 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 
 						if (state.iteration > this.config.maxIterations) {
 							console.warn(`[AgentLoop] Max iterations (${this.config.maxIterations}) reached, stopping`);
-							this.emitWarning(
-								controller,
-								`⚠️ Atingi o limite de ${this.config.maxIterations} iterações.`,
-							);
+							this.emitWarning(controller, `⚠️ Atingi o limite de ${this.config.maxIterations} iterações.`);
 							break;
 						}
 
 						console.log(`[AgentLoop] Processing stream...`);
-						const result = await this.streamProcessor.processStream(
-							currentReader,
-							controller,
-						);
+						const result = await this.streamProcessor.processStream(currentReader, controller);
 						currentToolCalls = result.toolCalls;
 						console.log(`[AgentLoop] Stream processed: ${currentToolCalls.length} tool call(s) detected`);
 
@@ -114,8 +102,7 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 							console.log(`[AgentLoop] Results kept as-is (not close to token limit)`);
 						}
 
-						const formattedResults = this.streamProcessor
-							.formatToolResultsForNextCall(summarizedResults);
+						const formattedResults = this.streamProcessor.formatToolResultsForNextCall(summarizedResults);
 						messages.push(...(formattedResults as TMessage[]));
 						console.log(`[AgentLoop] Added ${formattedResults.length} message(s) to history`);
 
@@ -123,10 +110,7 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 						currentReader = await this.generateFn(messages, ...generateArgs);
 
 						console.log(`[AgentLoop] === Iteration ${state.iteration} complete ===\n`);
-						this.config.onIterationComplete?.(
-							state.iteration,
-							currentToolCalls.length > 0,
-						);
+						this.config.onIterationComplete?.(state.iteration, currentToolCalls.length > 0);
 					} while (currentToolCalls.length > 0);
 				} catch (error) {
 					state.lastError = error instanceof Error ? error : new Error(String(error));
@@ -141,9 +125,7 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 	/**
 	 * Execute all tool calls sequentially with timeout protection.
 	 */
-	private async executeTools(
-		toolCalls: ExtractedToolCall[],
-	): Promise<ToolExecutionResult[]> {
+	private async executeTools(toolCalls: ExtractedToolCall[]): Promise<ToolExecutionResult[]> {
 		const results: ToolExecutionResult[] = [];
 
 		for (const call of toolCalls) {
@@ -166,10 +148,7 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 				}
 
 				const args = JSON.parse(call.arguments);
-				const result = await Promise.race([
-					fn(args),
-					this.createTimeout(this.config.toolExecutionTimeout),
-				]);
+				const result = await Promise.race([fn(args), this.createTimeout(this.config.toolExecutionTimeout)]);
 				const executionTimeMs = Date.now() - startTime;
 
 				console.log(`[AgentLoop]   -> Tool '${call.name}' completed in ${executionTimeMs}ms`);
@@ -211,10 +190,7 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 	 * @param currentMessages - Current conversation messages to estimate tokens
 	 * @returns Array of tool results with summarized content
 	 */
-	private async summarizeToolResults(
-		toolResults: ToolExecutionResult[],
-		currentMessages: TMessage[],
-	): Promise<ToolExecutionResult[]> {
+	private async summarizeToolResults(toolResults: ToolExecutionResult[], currentMessages: TMessage[]): Promise<ToolExecutionResult[]> {
 		if (!this.config.enableToolResultSummarization) {
 			return toolResults;
 		}
@@ -228,9 +204,9 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 		}
 
 		console.log(
-			`[AgentLoop] Context would exceed 80% limit (currentTokens=${currentTokens}, toolResultsTokens=${toolResultsTokens}, total=${totalTokensAfterAdding}/${
-				Math.floor(this.maxTokens * 0.8)
-			}), summarizing ${toolResults.length} tool results...`,
+			`[AgentLoop] Context would exceed 80% limit (currentTokens=${currentTokens}, toolResultsTokens=${toolResultsTokens}, total=${totalTokensAfterAdding}/${Math.floor(
+				this.maxTokens * 0.8,
+			)}), summarizing ${toolResults.length} tool results...`,
 		);
 
 		const summarizedResults: ToolExecutionResult[] = [];
@@ -240,11 +216,7 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 			const resultSize = resultStr.length;
 
 			try {
-				const summary = await this.extractRelevantInfo(
-					result.toolName,
-					result.arguments,
-					resultStr,
-				);
+				const summary = await this.extractRelevantInfo(result.toolName, result.arguments, resultStr);
 
 				summarizedResults.push({
 					...result,
@@ -267,11 +239,7 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 	/**
 	 * Build the summarization prompt.
 	 */
-	private buildSummarizationPrompt(
-		toolName: string,
-		toolArgs: string,
-		toolResult: string,
-	): string {
+	private buildSummarizationPrompt(toolName: string, toolArgs: string, toolResult: string): string {
 		return `You are helping extract relevant information from a tool execution result.
 
 User's original question: ${this.userQuery}
@@ -298,11 +266,7 @@ Relevant information:`;
 	/**
 	 * Use LLM to extract relevant information from tool result based on user query.
 	 */
-	private async extractRelevantInfo(
-		toolName: string,
-		toolArgs: string,
-		toolResult: string,
-	): Promise<string> {
+	private async extractRelevantInfo(toolName: string, toolArgs: string, toolResult: string): Promise<string> {
 		const prompt = this.buildSummarizationPrompt(toolName, toolArgs, toolResult);
 
 		const response = await this.openai.chat.completions.create({
@@ -318,10 +282,7 @@ Relevant information:`;
 	/**
 	 * Emit a warning message to the stream.
 	 */
-	private emitWarning(
-		controller: ReadableStreamDefaultController<Uint8Array>,
-		message: string,
-	): void {
+	private emitWarning(controller: ReadableStreamDefaultController<Uint8Array>, message: string): void {
 		const formattedMessage = this.formatAsOpenAI ? JSON.stringify({ choices: [{ delta: { content: message } }] }) : message;
 		const chunk = new TextEncoder().encode(formattedMessage);
 		controller.enqueue(chunk);
@@ -330,10 +291,7 @@ Relevant information:`;
 	/**
 	 * Emit an error message to the stream.
 	 */
-	private emitError(
-		controller: ReadableStreamDefaultController<Uint8Array>,
-		error: Error,
-	): void {
+	private emitError(controller: ReadableStreamDefaultController<Uint8Array>, error: Error): void {
 		const errorMessage = `Erro: ${error.message}`;
 		const formattedMessage = this.formatAsOpenAI ? JSON.stringify({ choices: [{ delta: { content: errorMessage } }] }) : errorMessage;
 		const errorChunk = new TextEncoder().encode(formattedMessage);

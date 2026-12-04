@@ -2,45 +2,45 @@
 
 ## Project Structure & Module Organization
 
-- `src/app.ts`: grammy bot + Hono webhook app (runtime-agnostic, no Deno-only APIs).
-- `worker.ts`: Cloudflare Workers entrypoint (production); `fetch` enqueues Telegram updates on a Cloudflare Queue and `queue` runs the bot;
+- `src/app.ts`: grammy bot + Hono webhook app (runtime-agnostic: runs on workerd and on Node.js).
+- `src/worker.ts`: Cloudflare Workers entrypoint (production); `fetch` enqueues Telegram updates on a Cloudflare Queue and `queue` runs the bot;
   `wrangler.jsonc` holds the KV, Workers AI and Queue bindings, vars and assets.
-- `main.ts`: local entrypoint (long polling) and `copilot-login`.
+- `src/main.ts`: local entrypoint (long polling on Node.js through `tsx`).
+- `scripts/`: Node.js scripts outside the worker bundle (`copilot-login`, `register-webhook`).
 - `src/`: production code
   - `handlers/`: command and model handlers (suffix `Handler`)
   - `service/`: integrations and orchestration (suffix `Service`)
   - `repository/`: persistence via `KeyValueStore` (Workers KV in production, in-memory locally/tests) (suffix `Repository`)
-  - `adapter/`, `config/`, `prototype/`, `scripts/`, `util/`: support modules
+  - `adapter/`, `config/`, `prototype/`, `util/`: support modules
 - `tests/`: mirrors `src/` with `*.test.ts`
 - `resources/`: prompt files (not loaded by the code)
-- `deno.json`: tasks, formatting, linting, and **centralized imports** (all external dependencies must be declared here)
-- `devrun.sh`, `run_tests.sh`: local dev and test helpers
+- `package.json`: scripts and dependencies; `tsconfig.json`, `biome.json`, `vitest.config.ts`: types, lint/format and tests
+- `.hooks/`: git hooks (`.hooks/install.sh` links the pre-commit that runs Biome on staged files)
 
 ## Build, Test, and Development Commands
 
-- `deno task dev`: runs `devrun.sh` (loads `.env`, starts `main.ts` in long polling with `deno run --watch`, restores the Telegram webhook on exit).
-- `deno task build`: bundles `worker.ts` into `dist/worker.js` (wrangler runs it automatically on `dev:worker`/`deploy`).
-- `deno task deploy`: deploys to Cloudflare Workers (`npx wrangler@4.143.1 deploy`); `deno task dev:worker` runs it locally on workerd.
-- `./run_tests.sh`: full suite + coverage (**run the script directly instead of `deno task test`**).
-- `deno test -A tests/service/TelegramService.test.ts`: run a specific test.
-- `deno fmt 'src/**/*.ts' 'tests/**/*.ts' 'main.ts' 'worker.ts'`, `deno lint`: format and lint the codebase.
-- **IMPORTANTE:** NÃO rode `deno fmt` sem argumentos: o `exclude` do `deno.json` cobre `.md`, `.yml` e `.yaml` apenas fora de diretórios ocultos, então os Markdown e
-  YAML em `.github/` e `.agents/` e os arquivos JSON/JSONC continuam no escopo do formatter. Use sempre globs para formatar apenas código-fonte
-  TypeScript.
+- `npm run dev`: starts `src/main.ts` in long polling with `tsx watch` (reads `.env` if present, restores the Telegram webhook on exit).
+- `npm run dev:worker`: runs the worker locally on workerd (`wrangler dev`; the Workers AI binding is remote, so it needs `npx wrangler login` or `CLOUDFLARE_API_TOKEN`); `npm run deploy` deploys to Cloudflare Workers.
+- `npm run build`: bundles `src/worker.ts` into `dist/` without deploying (`wrangler deploy --dry-run`).
+- `npm test`: runs the Vitest suite inside workerd; `npx vitest run tests/service/TelegramService.test.ts` runs a specific file.
+- `npm run lint` / `npm run format`: Biome check (lint + formatting) and its auto-fix.
+- `npm run typecheck`: regenerates `worker-configuration.d.ts` (`wrangler types`) and runs `tsc --noEmit`.
+- `npm run verify`: lint, typecheck, tests and bundle, the same sequence CI runs. Run it before finishing a change.
 
 ## Coding Style & Naming Conventions
 
 - Language: TypeScript (`strict` mode). Use TSDoc for all functions; avoid inline `//` comments.
-- Formatting: tabs, semicolons, single quotes, line width 160 (see `deno.json`).
+- Formatting: tabs, semicolons, single quotes, line width 160 (see `biome.json`).
 - Imports: prefer `@/` alias (maps to `src/`) over relative paths like `../../`. Example: `import { foo } from '@/util/bar.ts'`.
 - Naming: files in `src/` use PascalCase and clear suffixes: `*Service.ts`, `*Handler.ts`, `*Repository.ts`.
 - Keep functions small, purposeful, and secure; avoid deprecated APIs; handle errors explicitly.
 
 ## Testing Guidelines
 
-- Framework: Deno tests in `tests/`, mirroring `src/` structure; filenames end with `.test.ts`.
-- Run all: `./run_tests.sh`. Coverage is generated automatically.
-- Targeted runs: `deno test -A <file>`.
+- Framework: Vitest (`describe`/`test`/`expect`/`vi`) in `tests/`, mirroring `src/` structure; filenames end with `.test.ts`.
+- Tests run inside workerd through `@cloudflare/vitest-plugin`, with the bindings from `wrangler.jsonc` (Workers AI is never called: tests inject a stand-in).
+- `tests/setup.ts` runs before every test file (it lets the lz4 codec behind `ChatRepository` compile its WebAssembly inside the test pool); shared mocks live in `tests/test_helpers.ts` (`mockEnv` sets `process.env`).
+- Run all: `npm test`. Targeted runs: `npx vitest run <file>`.
 
 ## Commit & Pull Request Guidelines
 
@@ -49,7 +49,8 @@
 
 ## Security & Configuration Tips
 
-- Read env vars via `process.env` (`import process from 'node:process'`), never `Deno.*` APIs in `src/`: production runs on Workers with `nodejs_compat`.
+- Read env vars via `process.env` (`import process from 'node:process'`), never at module scope: production runs on Workers with `nodejs_compat`, and tests
+  set variables after the modules are imported.
 - Never commit secrets. Store provider keys and tokens in `.env` (e.g., `BOT_TOKEN`, `SERVER_URL`, `ADMIN_USER_IDS`, provider API keys).
 - Validate inputs and sanitize outputs when interacting with external providers.
 - **Never read env var values into context** - only check if they are filled. Use `$VAR` directly in bash commands or `process.env.VAR` in code to avoid

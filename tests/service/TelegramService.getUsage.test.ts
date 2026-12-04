@@ -1,16 +1,15 @@
-import { assertEquals } from 'asserts';
-import { spy } from 'mock';
-import { mockDenoEnv } from '../test_helpers.ts';
+import { expect, test, vi } from 'vitest';
+import { mockEnv } from '../test_helpers.ts';
 
-Deno.test('TelegramService.getUsage replies formatted for admin', async () => {
-	mockDenoEnv({
+test('TelegramService.getUsage replies formatted for admin', async () => {
+	mockEnv({
 		BOT_TOKEN: 't',
 		ADMIN_USER_IDS: '12345|678',
 		COPILOT_GITHUB_TOKEN: 'ct',
 	});
 	const originalFetch = globalThis.fetch;
 	try {
-		globalThis.fetch = spy(() =>
+		globalThis.fetch = vi.fn(() =>
 			Promise.resolve(
 				new Response(
 					JSON.stringify({
@@ -41,15 +40,15 @@ Deno.test('TelegramService.getUsage replies formatted for admin', async () => {
 					}),
 					{ status: 200 },
 				),
-			)
+			),
 		) as any;
 		const mod = await import('../../src/service/TelegramService.ts');
 		const ctx: any = {
-			reply: spy(() => Promise.resolve()),
-			extractContextKeys: spy(() => Promise.resolve({ userId: 12345 })),
+			reply: vi.fn(() => Promise.resolve()),
+			extractContextKeys: vi.fn(() => Promise.resolve({ userId: 12345 })),
 		};
 		await (mod.default as any).getUsage(ctx);
-		assertEquals(ctx.reply.calls.length, 1);
+		expect(ctx.reply).toHaveBeenCalledTimes(1);
 	} finally {
 		globalThis.fetch = originalFetch;
 	}

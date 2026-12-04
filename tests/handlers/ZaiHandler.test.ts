@@ -1,18 +1,17 @@
-import { assertEquals } from 'asserts';
-import { spy } from 'mock';
-import { mockDenoEnv } from '../test_helpers.ts';
+import { expect, test, vi } from 'vitest';
+import { mockEnv } from '../test_helpers.ts';
 
 const streamResponse = () => Promise.resolve({ reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (s: string) => s });
 
-Deno.test('ZaiService sends images as base64 because Z.ai cannot fetch Telegram URLs', async () => {
-	mockDenoEnv({ ZHIPU_API_KEY: 'x' });
+test('ZaiService sends images as base64 because Z.ai cannot fetch Telegram URLs', async () => {
+	mockEnv({ ZHIPU_API_KEY: 'x' });
 	await import('../../src/service/TelegramService.ts');
 	const base = await import('../../src/service/openai/OpenAIService.ts');
 	const svc = await import('../../src/service/openai/ZaiService.ts');
 
-	const superGenerate = spy(streamResponse);
+	const superGenerate = vi.fn((..._args: unknown[]) => streamResponse());
 	(base.default as any).prototype.generateTextFromImage = superGenerate;
-	(svc.default as any).prototype.generateText = spy(() => {
+	(svc.default as any).prototype.generateText = vi.fn(() => {
 		throw new Error('text path should not run');
 	});
 
@@ -24,62 +23,64 @@ Deno.test('ZaiService sends images as base64 because Z.ai cannot fetch Telegram 
 		'descreva a imagem',
 	);
 
-	assertEquals(superGenerate.calls.length, 1);
-	assertEquals(superGenerate.calls[0].args[4], true);
+	expect(superGenerate).toHaveBeenCalledTimes(1);
+	expect(superGenerate.mock.calls[0][4]).toBe(true);
 });
 
-Deno.test('ZaiHandler accepts image input for vision-capable flash model', async () => {
-	mockDenoEnv({ ZHIPU_API_KEY: 'x' });
+test('ZaiHandler accepts image input for vision-capable flash model', async () => {
+	mockEnv({ ZHIPU_API_KEY: 'x' });
 	const ctx: any = {
-		streamReply: spy(() => Promise.resolve()),
-		replyWithVisionNotSupportedByModel: spy(() => Promise.resolve()),
-		extractContextKeys: spy(() => Promise.resolve({ userKey: 'user:1', contextMessage: undefined, photos: [{}], caption: 'o que é isso?', quote: undefined })),
+		streamReply: vi.fn(() => Promise.resolve()),
+		replyWithVisionNotSupportedByModel: vi.fn(() => Promise.resolve()),
+		extractContextKeys: vi.fn(() =>
+			Promise.resolve({ userKey: 'user:1', contextMessage: undefined, photos: [{}], caption: 'o que é isso?', quote: undefined }),
+		),
 	};
 	await import('../../src/service/TelegramService.ts');
 	const fu = await import('../../src/util/FileUtils.ts');
-	(fu.FileUtils as any).getTelegramFilesUrl = spy(() => ['https://file/1']);
+	(fu.FileUtils as any).getTelegramFilesUrl = vi.fn(() => ['https://file/1']);
 	const mod = await import('../../src/handlers/ZaiHandler.ts');
 	const svc = await import('../../src/service/openai/ZaiService.ts');
-	const generateTextFromImage = spy(streamResponse);
+	const generateTextFromImage = vi.fn(streamResponse);
 	(svc.default as any).prototype.generateTextFromImage = generateTextFromImage;
-	(svc.default as any).prototype.generateText = spy(() => {
+	(svc.default as any).prototype.generateText = vi.fn(() => {
 		throw new Error('text path should not run for photo messages');
 	});
 	await mod.handleZai(ctx);
-	assertEquals(ctx.streamReply.calls.length, 1);
-	assertEquals(ctx.replyWithVisionNotSupportedByModel.calls.length, 0);
+	expect(ctx.streamReply).toHaveBeenCalledTimes(1);
+	expect(ctx.replyWithVisionNotSupportedByModel).toHaveBeenCalledTimes(0);
 });
 
-Deno.test('ZaiHandler rejects image input for text-only glm model', async () => {
-	mockDenoEnv({ ZHIPU_API_KEY: 'x' });
+test('ZaiHandler rejects image input for text-only glm model', async () => {
+	mockEnv({ ZHIPU_API_KEY: 'x' });
 	const ctx: any = {
-		streamReply: spy(() => Promise.resolve()),
-		replyWithVisionNotSupportedByModel: spy(() => Promise.resolve()),
-		extractContextKeys: spy(() => Promise.resolve({ userKey: 'user:1', contextMessage: undefined, photos: [{}], caption: 'descreva', quote: undefined })),
+		streamReply: vi.fn(() => Promise.resolve()),
+		replyWithVisionNotSupportedByModel: vi.fn(() => Promise.resolve()),
+		extractContextKeys: vi.fn(() => Promise.resolve({ userKey: 'user:1', contextMessage: undefined, photos: [{}], caption: 'descreva', quote: undefined })),
 	};
 	await import('../../src/service/TelegramService.ts');
 	const mod = await import('../../src/handlers/ZaiHandler.ts');
 	const svc = await import('../../src/service/openai/ZaiService.ts');
-	(svc.default as any).prototype.generateTextFromImage = spy(() => {
+	(svc.default as any).prototype.generateTextFromImage = vi.fn(() => {
 		throw new Error('vision path should not run for glm model');
 	});
 	await mod.handleZai(ctx, 'glm: descreva');
-	assertEquals(ctx.replyWithVisionNotSupportedByModel.calls.length, 1);
-	assertEquals(ctx.streamReply.calls.length, 0);
+	expect(ctx.replyWithVisionNotSupportedByModel).toHaveBeenCalledTimes(1);
+	expect(ctx.streamReply).toHaveBeenCalledTimes(0);
 });
 
-Deno.test('ZaiHandler keeps text flow for text-only glm model', async () => {
-	mockDenoEnv({ ZHIPU_API_KEY: 'x' });
+test('ZaiHandler keeps text flow for text-only glm model', async () => {
+	mockEnv({ ZHIPU_API_KEY: 'x' });
 	const ctx: any = {
-		streamReply: spy(() => Promise.resolve()),
-		replyWithVisionNotSupportedByModel: spy(() => Promise.resolve()),
-		extractContextKeys: spy(() => Promise.resolve({ userKey: 'user:1', contextMessage: 'glm: oi', photos: undefined, caption: undefined, quote: undefined })),
+		streamReply: vi.fn(() => Promise.resolve()),
+		replyWithVisionNotSupportedByModel: vi.fn(() => Promise.resolve()),
+		extractContextKeys: vi.fn(() => Promise.resolve({ userKey: 'user:1', contextMessage: 'glm: oi', photos: undefined, caption: undefined, quote: undefined })),
 	};
 	await import('../../src/service/TelegramService.ts');
 	const mod = await import('../../src/handlers/ZaiHandler.ts');
 	const svc = await import('../../src/service/openai/ZaiService.ts');
-	(svc.default as any).prototype.generateText = spy(streamResponse);
+	(svc.default as any).prototype.generateText = vi.fn(streamResponse);
 	await mod.handleZai(ctx);
-	assertEquals(ctx.streamReply.calls.length, 1);
-	assertEquals(ctx.replyWithVisionNotSupportedByModel.calls.length, 0);
+	expect(ctx.streamReply).toHaveBeenCalledTimes(1);
+	expect(ctx.replyWithVisionNotSupportedByModel).toHaveBeenCalledTimes(0);
 });

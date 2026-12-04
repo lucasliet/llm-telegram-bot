@@ -1,9 +1,9 @@
+import { luaModels } from '@/config/models.ts';
 import LuaVisionService from '@/service/LuaVisionService.ts';
 import { createVisionHandler } from './HandlerUtils.ts';
-import { luaModels } from '@/config/models.ts';
 
 const modelMap = {
-	'lua': luaModels.supreme,
+	lua: luaModels.supreme,
 };
 
 /**

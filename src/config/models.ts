@@ -47,29 +47,15 @@ export const luaModels = {
 /**
  * Type definitions
  */
-export const MODEL_COMMANDS = [
-	'/gpt',
-	'/gemma',
-	'/qwen',
-	'/zai',
-	'/glm',
-	'/glmflash',
-	'/free',
-	'/opencode',
-	'/spark',
-	'/gemini',
-	'/lua',
-] as const;
+export const MODEL_COMMANDS = ['/gpt', '/gemma', '/qwen', '/zai', '/glm', '/glmflash', '/free', '/opencode', '/spark', '/gemini', '/lua'] as const;
 
 /**
  * Available model commands
  */
-export type ModelCommand = typeof MODEL_COMMANDS[number];
+export type ModelCommand = (typeof MODEL_COMMANDS)[number];
 export const modelCommands = [...MODEL_COMMANDS] as ModelCommand[];
 
-export const WHITELISTED_MODELS: ModelCommand[] = [
-	'/free',
-];
+export const WHITELISTED_MODELS: ModelCommand[] = ['/free'];
 
 export const MODELS_USING_RESPONSES_API: string[] = [
 	'gpt-5-codex',

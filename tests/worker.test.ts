@@ -1,10 +1,9 @@
-import { assertEquals, assertRejects } from 'asserts';
-import type { Update } from 'grammy-types';
-import worker, { UpdateQueueBatch, UpdateQueueBinding, UpdateQueueMessage, WorkerExecutionContext } from '../worker.ts';
-import { mockDenoEnv } from './test_helpers.ts';
+import type { Update } from 'grammy/types';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { WorkersAiBinding } from '@/config/WorkersAi.ts';
-import { InMemoryKeyValueStore, KVNamespaceBinding, setKeyValueStore } from '@/repository/KeyValueStore.ts';
+import { InMemoryKeyValueStore, type KVNamespaceBinding, setKeyValueStore } from '@/repository/KeyValueStore.ts';
 import { deriveWebhookSecret, WEBHOOK_SECRET_HEADER } from '@/util/WebhookSecret.ts';
+import { mockEnv } from './test_helpers.ts';
 
 class FakeKVNamespace implements KVNamespaceBinding {
 	get(_key: string, _type: 'json'): Promise<unknown> {
@@ -20,7 +19,7 @@ class FakeKVNamespace implements KVNamespaceBinding {
 	}
 }
 
-class FakeUpdateQueue implements UpdateQueueBinding {
+class FakeUpdateQueue {
 	readonly sent: Update[] = [];
 	failing = false;
 
@@ -31,7 +30,7 @@ class FakeUpdateQueue implements UpdateQueueBinding {
 	}
 }
 
-class FakeQueueMessage implements UpdateQueueMessage {
+class FakeQueueMessage {
 	readonly attempts = 1;
 	acked = false;
 
@@ -47,10 +46,19 @@ const fakeWorkersAi: WorkersAiBinding = {
 	toMarkdown: () => Promise.resolve([]),
 };
 
-const fakeExecutionContext: WorkerExecutionContext = {
+const fakeExecutionContext = {
 	waitUntil: () => {},
 	passThroughOnException: () => {},
-};
+} as unknown as ExecutionContext;
+
+/**
+ * Build the queue batch delivered to the consumer.
+ * @param messages - Messages of the batch
+ * @returns Batch carrying the given messages
+ */
+function queueBatch(...messages: FakeQueueMessage[]): MessageBatch<Update> {
+	return { messages } as unknown as MessageBatch<Update>;
+}
 
 const getMeResult = {
 	ok: true,
@@ -82,6 +90,8 @@ function createTelegramFetch(state: { tokenRejected: boolean; calls: string[] })
 	}) as typeof fetch;
 }
 
+type IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
+
 const textUpdate = {
 	update_id: 42,
 	message: { message_id: 1, date: 0, chat: { id: 1, type: 'private', first_name: 'user' }, from: { id: 1, is_bot: false, first_name: 'user' }, text: 'oi' },
@@ -93,103 +103,109 @@ const textUpdate = {
  * @param secret - Value of the Telegram secret header, omitted when undefined
  * @returns Webhook request
  */
-function webhookRequest(update: Update, secret?: string): Request {
+function webhookRequest(update: Update, secret?: string): IncomingRequest {
 	const headers = secret === undefined ? undefined : { [WEBHOOK_SECRET_HEADER]: secret };
-	return new Request('https://bot.example/webhook', { method: 'POST', body: JSON.stringify(update), headers });
+	return new Request('https://bot.example/webhook', { method: 'POST', body: JSON.stringify(update), headers }) as IncomingRequest;
 }
 
-Deno.test('worker.ts', { sanitizeResources: false, sanitizeOps: false }, async (t) => {
-	mockDenoEnv({ BOT_TOKEN: '123:test', ADMIN_USER_IDS: '1' });
+describe('worker.ts', () => {
 	const originalFetch = globalThis.fetch;
 	const state = { tokenRejected: true, calls: [] as string[] };
-	globalThis.fetch = createTelegramFetch(state);
 	const queue = new FakeUpdateQueue();
-	const env = { KV: new FakeKVNamespace(), AI: fakeWorkersAi, UPDATES_QUEUE: queue };
-	const webhookSecret = await deriveWebhookSecret('123:test');
+	const env = { KV: new FakeKVNamespace(), AI: fakeWorkersAi, UPDATES_QUEUE: queue } as unknown as Env;
+	let webhookSecret: string;
+	let worker: typeof import('@/worker.ts').default;
 
-	try {
-		await t.step('webhook enfileira o update e responde sem chamar o Telegram', async () => {
-			// Given
-			state.calls.length = 0;
+	beforeAll(async () => {
+		worker = (await import('@/worker.ts')).default;
+		mockEnv({ BOT_TOKEN: '123:test', ADMIN_USER_IDS: '1' });
+		globalThis.fetch = createTelegramFetch(state);
+		webhookSecret = await deriveWebhookSecret('123:test');
+	});
 
-			// When
-			const response = await worker.fetch(webhookRequest(textUpdate, webhookSecret), env, fakeExecutionContext);
-
-			// Then
-			assertEquals(response.status, 200);
-			assertEquals(queue.sent, [textUpdate]);
-			assertEquals(state.calls, []);
-		});
-
-		await t.step('webhook rejeita update forjado sem o segredo derivado do bot token', async () => {
-			// Given
-			queue.sent.length = 0;
-			const otherBotSecret = await deriveWebhookSecret('999:other-bot');
-
-			// When
-			const withoutHeader = await worker.fetch(webhookRequest(textUpdate), env, fakeExecutionContext);
-			const withOtherBotSecret = await worker.fetch(webhookRequest(textUpdate, otherBotSecret), env, fakeExecutionContext);
-
-			// Then
-			assertEquals(withoutHeader.status, 401);
-			assertEquals(withOtherBotSecret.status, 401);
-			assertEquals(queue.sent, []);
-		});
-
-		await t.step('webhook responde 500 quando a fila falha, para o Telegram reenviar', async () => {
-			// Given
-			queue.failing = true;
-
-			// When
-			const response = await worker.fetch(webhookRequest(textUpdate, webhookSecret), env, fakeExecutionContext);
-
-			// Then
-			queue.failing = false;
-			assertEquals(response.status, 500);
-		});
-
-		await t.step('GET aguarda o setWebhook antes de responder', async () => {
-			// Given
-			state.calls.length = 0;
-
-			// When
-			const response = await worker.fetch(new Request('https://bot.example/'), env, fakeExecutionContext);
-
-			// Then
-			assertEquals(response.status, 200);
-			assertEquals(await response.text(), 'Use with https://t.me/llm_gemini_bot');
-			assertEquals(state.calls, ['setWebhook']);
-		});
-
-		await t.step('consumidor não cacheia inicialização que falhou e tenta de novo no próximo lote', async () => {
-			// Given
-			state.tokenRejected = true;
-			const message = new FakeQueueMessage(textUpdate);
-			const batch: UpdateQueueBatch = { messages: [message] };
-
-			// When / Then
-			await assertRejects(() => worker.queue(batch, env));
-			assertEquals(message.acked, false);
-
-			state.tokenRejected = false;
-			await worker.queue(batch, env);
-			assertEquals(message.acked, true);
-		});
-
-		await t.step('consumidor processa o update com o bot e confirma a mensagem', async () => {
-			// Given
-			state.calls.length = 0;
-			const message = new FakeQueueMessage({ update_id: 43 } as Update);
-
-			// When
-			await worker.queue({ messages: [message] }, env);
-
-			// Then
-			assertEquals(message.acked, true);
-			assertEquals(state.calls.includes('getMe'), false);
-		});
-	} finally {
+	afterAll(() => {
 		globalThis.fetch = originalFetch;
 		setKeyValueStore(new InMemoryKeyValueStore());
-	}
+	});
+
+	test('webhook enfileira o update e responde sem chamar o Telegram', async () => {
+		// Given
+		state.calls.length = 0;
+
+		// When
+		const response = await worker.fetch(webhookRequest(textUpdate, webhookSecret), env, fakeExecutionContext);
+
+		// Then
+		expect(response.status).toBe(200);
+		expect(queue.sent).toEqual([textUpdate]);
+		expect(state.calls).toEqual([]);
+	});
+
+	test('webhook rejeita update forjado sem o segredo derivado do bot token', async () => {
+		// Given
+		queue.sent.length = 0;
+		const otherBotSecret = await deriveWebhookSecret('999:other-bot');
+
+		// When
+		const withoutHeader = await worker.fetch(webhookRequest(textUpdate), env, fakeExecutionContext);
+		const withOtherBotSecret = await worker.fetch(webhookRequest(textUpdate, otherBotSecret), env, fakeExecutionContext);
+
+		// Then
+		expect(withoutHeader.status).toBe(401);
+		expect(withOtherBotSecret.status).toBe(401);
+		expect(queue.sent).toEqual([]);
+	});
+
+	test('webhook responde 500 quando a fila falha, para o Telegram reenviar', async () => {
+		// Given
+		queue.failing = true;
+
+		// When
+		const response = await worker.fetch(webhookRequest(textUpdate, webhookSecret), env, fakeExecutionContext);
+
+		// Then
+		queue.failing = false;
+		expect(response.status).toBe(500);
+	});
+
+	test('GET aguarda o setWebhook antes de responder', async () => {
+		// Given
+		state.calls.length = 0;
+
+		// When
+		const response = await worker.fetch(new Request('https://bot.example/') as IncomingRequest, env, fakeExecutionContext);
+
+		// Then
+		expect(response.status).toBe(200);
+		expect(await response.text()).toBe('Use with https://t.me/llm_gemini_bot');
+		expect(state.calls).toEqual(['setWebhook']);
+	});
+
+	test('consumidor não cacheia inicialização que falhou e tenta de novo no próximo lote', async () => {
+		// Given
+		state.tokenRejected = true;
+		const message = new FakeQueueMessage(textUpdate);
+		const batch = queueBatch(message);
+
+		// When / Then
+		await expect(worker.queue(batch, env)).rejects.toThrow();
+		expect(message.acked).toBe(false);
+
+		state.tokenRejected = false;
+		await worker.queue(batch, env);
+		expect(message.acked).toBe(true);
+	});
+
+	test('consumidor processa o update com o bot e confirma a mensagem', async () => {
+		// Given
+		state.calls.length = 0;
+		const message = new FakeQueueMessage({ update_id: 43 } as Update);
+
+		// When
+		await worker.queue(queueBatch(message), env);
+
+		// Then
+		expect(message.acked).toBe(true);
+		expect(state.calls.includes('getMe')).toBe(false);
+	});
 });

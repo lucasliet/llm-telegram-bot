@@ -1,8 +1,8 @@
 import process from 'node:process';
 import OpenAi from 'openai';
-import OpenAiService from './OpenAIService.ts';
 import { opencodeModels } from '@/config/models.ts';
-import { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
+import type { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
+import OpenAiService from './OpenAIService.ts';
 
 const { mimo } = opencodeModels;
 
@@ -102,28 +102,13 @@ export default class OpencodeService extends OpenAiService {
 		return sessionId;
 	}
 
-	override generateText(
-		userKey: string,
-		quote: string = '',
-		prompt: string,
-	): Promise<StreamReplyResponse> {
+	override generateText(userKey: string, quote: string = '', prompt: string): Promise<StreamReplyResponse> {
 		this.beginOperation();
 		return super.generateText(userKey, quote, prompt);
 	}
 
-	override generateTextFromImage(
-		userKey: string,
-		quote: string | undefined,
-		photosUrl: Promise<string>[],
-		prompt: string,
-	): Promise<StreamReplyResponse> {
+	override generateTextFromImage(userKey: string, quote: string | undefined, photosUrl: Promise<string>[], prompt: string): Promise<StreamReplyResponse> {
 		this.beginOperation();
-		return super.generateTextFromImage(
-			userKey,
-			quote,
-			photosUrl,
-			prompt,
-			true,
-		);
+		return super.generateTextFromImage(userKey, quote, photosUrl, prompt, true);
 	}
 }

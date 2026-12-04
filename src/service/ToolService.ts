@@ -1,8 +1,8 @@
 import process from 'node:process';
-import OpenAi from 'openai';
+import { decodeBase64, encodeBase64 } from '@std/encoding/base64';
 import { XMLParser } from 'fast-xml-parser';
 import { parse } from 'node-html-parser';
-import { decodeBase64, encodeBase64 } from 'base64';
+import type OpenAi from 'openai';
 import { mapChatToolsToResponsesTools } from '@/util/ChatConfigUtil.ts';
 /**
  * Represents a search result from SearxNG.
@@ -41,7 +41,7 @@ export default class ToolService {
 	 */
 	static tools = new Map<
 		string,
-		// deno-lint-ignore ban-types
+		// biome-ignore lint/complexity/noBannedTypes: tools take heterogeneous arguments
 		{ schema: OpenAi.ChatCompletionTool; fn: Function }
 	>([
 		[
@@ -141,16 +141,10 @@ export default class ToolService {
 				 * @returns A promise that resolves to an array of {@link SearxResult}.
 				 * @throws An error if all SearxNG instances fail.
 				 */
-				fn: async (args: {
-					query: string;
-					num_results: number;
-				}): Promise<SearxResult[]> => {
+				fn: async (args: { query: string; num_results: number }): Promise<SearxResult[]> => {
 					const { query, num_results } = args;
 
-					const instances = [
-						'https://search.lucasliet.com.br',
-						'http://172.233.16.115:5387',
-					];
+					const instances = ['https://search.lucasliet.com.br', 'http://172.233.16.115:5387'];
 
 					const headers = {
 						'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
@@ -167,7 +161,7 @@ export default class ToolService {
 						if (!res.ok) {
 							throw new Error(`SearxNG search failed: ${res.statusText}`);
 						}
-						return res.json();
+						return res.json() as Promise<{ results?: SearxResult[] }>;
 					};
 
 					let lastError = null;
@@ -177,15 +171,13 @@ export default class ToolService {
 							console.log(`Fetching from SearxNG instance: ${baseUrl}`);
 							const data = await fetchJson(buildUrl(baseUrl));
 
-							const results: SearxResult[] = (data.results || [])
-								.slice(0, num_results)
-								.map((result: SearxResult) => ({
-									title: result.title,
-									url: result.url,
-									category: result.category,
-									content: result.content,
-									time: result.time,
-								}));
+							const results: SearxResult[] = (data.results || []).slice(0, num_results).map((result: SearxResult) => ({
+								title: result.title,
+								url: result.url,
+								category: result.category,
+								content: result.content,
+								time: result.time,
+							}));
 
 							console.log(`Fetched ${results.length} results from ${baseUrl}`);
 
@@ -231,10 +223,7 @@ export default class ToolService {
 				 * @param args.max_results - The number of results to return.
 				 * @returns A promise that resolves to an array of {@link TavilyResult}.
 				 */
-				fn: async (args: {
-					query: string;
-					max_results?: number;
-				}): Promise<TavilyResult[]> => {
+				fn: async (args: { query: string; max_results?: number }): Promise<TavilyResult[]> => {
 					const apiKey = process.env.TAVILY_API_KEY;
 					if (!apiKey) {
 						throw new Error('TAVILY_API_KEY environment variable is not set');
@@ -256,7 +245,7 @@ export default class ToolService {
 						throw new Error(`Tavily search failed: ${response.statusText}`);
 					}
 
-					const data = await response.json();
+					const data = (await response.json()) as { results: TavilyResult[] };
 					return data.results;
 				},
 			},
@@ -350,19 +339,14 @@ export default class ToolService {
 				 * @param args.preferredLanguages - (Opcional) Uma lista de códigos de idioma preferenciais (ex: ['pt-BR', 'en']).
 				 * @returns Uma promessa que resolve para um array de objetos de transcrição ou null se a transcrição não for encontrada ou ocorrer um erro.
 				 */
-				fn: async (args: {
-					videoUrl: string;
-					preferredLanguages?: string[];
-				}): Promise<YouTubeTranscriptSegment[] | null> => {
+				fn: async (args: { videoUrl: string; preferredLanguages?: string[] }): Promise<YouTubeTranscriptSegment[] | null> => {
 					/**
 					 * Extrai o ID do vídeo a partir de uma URL do YouTube.
 					 * @param url URL do vídeo.
 					 * @returns ID do vídeo ou null se não encontrado.
 					 */
 					const extractVideoId = (url: string): string | null => {
-						const match = url.match(
-							/(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|live\/)|youtu\.be\/)([\w-]{11})/,
-						);
+						const match = url.match(/(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|live\/)|youtu\.be\/)([\w-]{11})/);
 						return match ? match[1] : null;
 					};
 					/**
@@ -371,10 +355,7 @@ export default class ToolService {
 					 * @param headers Cabeçalhos opcionais.
 					 * @returns Resposta em texto.
 					 */
-					const fetchText = async (
-						url: string,
-						headers: Record<string, string> = {},
-					): Promise<string> => {
+					const fetchText = async (url: string, headers: Record<string, string> = {}): Promise<string> => {
 						const res = await fetch(url, { headers });
 						if (!res.ok) throw new Error(res.statusText);
 						return res.text();
@@ -408,9 +389,7 @@ export default class ToolService {
 					 * @returns Chave Innertube.
 					 */
 					const extractInnertubeApiKey = (html: string): string | null => {
-						const m = html.match(
-							/\"INNERTUBE_API_KEY\":\s*\"([a-zA-Z0-9_-]+)\"/,
-						);
+						const m = html.match(/"INNERTUBE_API_KEY":\s*"([a-zA-Z0-9_-]+)"/);
 						return m ? m[1] : null;
 					};
 					/**
@@ -419,10 +398,7 @@ export default class ToolService {
 					 * @param videoId ID do vídeo.
 					 * @returns JSON de resposta do player.
 					 */
-					const fetchInnertubePlayer = async (
-						apiKey: string,
-						videoId: string,
-					): Promise<any> => {
+					const fetchInnertubePlayer = async (apiKey: string, videoId: string): Promise<any> => {
 						const url = `https://www.youtube.com/youtubei/v1/player?key=${apiKey}`;
 						const res = await fetch(url, {
 							method: 'POST',
@@ -441,7 +417,7 @@ export default class ToolService {
 						if (!res.ok) {
 							throw new Error(`YouTube request failed: ${res.status}`);
 						}
-						return res.json();
+						return res.json() as Promise<any>;
 					};
 					/**
 					 * Valida o status de reproduzibilidade e lança erros descritivos.
@@ -480,29 +456,17 @@ export default class ToolService {
 						const asr = tracks.filter((t) => t.kind === 'asr' && t.baseUrl);
 						const scan = (list: any[]) => {
 							for (const lang of langs || []) {
-								const t = list.find(
-									(x) =>
-										x.languageCode === lang ||
-										x.languageCode
-											?.toLowerCase()
-											.startsWith(lang.toLowerCase()),
-								);
+								const t = list.find((x) => x.languageCode === lang || x.languageCode?.toLowerCase().startsWith(lang.toLowerCase()));
 								if (t) return t;
 							}
 							return undefined;
 						};
 						const direct = scan(manual) || scan(asr);
 						if (direct) {
-							const baseUrl: string = String(direct.baseUrl).replace(
-								'&fmt=srv3',
-								'',
-							);
+							const baseUrl: string = String(direct.baseUrl).replace('&fmt=srv3', '');
 							return { url: baseUrl, lang: direct.languageCode };
 						}
-						if (
-							typeof defaultCaptionTrackIndex === 'number' &&
-							tracks[defaultCaptionTrackIndex]?.baseUrl
-						) {
+						if (typeof defaultCaptionTrackIndex === 'number' && tracks[defaultCaptionTrackIndex]?.baseUrl) {
 							const t = tracks[defaultCaptionTrackIndex];
 							return {
 								url: String(t.baseUrl).replace('&fmt=srv3', ''),
@@ -548,11 +512,7 @@ export default class ToolService {
 						});
 						const doc = parser.parse(xml) || {};
 						const transcriptTexts = doc?.transcript?.text || [];
-						if (
-							transcriptTexts &&
-							(Array.isArray(transcriptTexts) ||
-								transcriptTexts['@_start'] !== undefined)
-						) {
+						if (transcriptTexts && (Array.isArray(transcriptTexts) || transcriptTexts['@_start'] !== undefined)) {
 							const items = Array.isArray(transcriptTexts) ? transcriptTexts : [transcriptTexts];
 							return items.flatMap((n: any) => {
 								const text = String(n['#text'] || '').trim();
@@ -567,7 +527,7 @@ export default class ToolService {
 						return items.flatMap((p) => {
 							const start = Number(p['@_t'] || 0);
 							const duration = Number(p['@_d'] || 0);
-							const texts = p.s ? (Array.isArray(p.s) ? p.s : [p.s]).map((s: any) => typeof s === 'string' ? s : s['#text'] || '') : [p['#text'] || ''];
+							const texts = p.s ? (Array.isArray(p.s) ? p.s : [p.s]).map((s: any) => (typeof s === 'string' ? s : s['#text'] || '')) : [p['#text'] || ''];
 							const text = texts.join('').trim();
 							return text ? [{ text, startInMs: start, duration }] : [];
 						});
@@ -587,26 +547,18 @@ export default class ToolService {
 						}
 						const data = await fetchInnertubePlayer(apiKey, id);
 						assertPlayability(data?.playabilityStatus);
-						const tracks = data?.captions?.playerCaptionsTracklistRenderer?.captionTracks ||
-							[];
-						const audioTracks = data?.captions?.playerCaptionsTracklistRenderer?.audioTracks ||
-							[];
-						const defaultCaptionTrackIndex = typeof audioTracks?.[0]?.defaultCaptionTrackIndex === 'number'
-							? audioTracks[0].defaultCaptionTrackIndex
-							: undefined;
-						const defaultTranslationSourceTrackIndices = data?.captions
-							?.playerCaptionsTracklistRenderer
-							?.defaultTranslationSourceTrackIndices as number[] | undefined;
+						const tracks = data?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+						const audioTracks = data?.captions?.playerCaptionsTracklistRenderer?.audioTracks || [];
+						const defaultCaptionTrackIndex =
+							typeof audioTracks?.[0]?.defaultCaptionTrackIndex === 'number' ? audioTracks[0].defaultCaptionTrackIndex : undefined;
+						const defaultTranslationSourceTrackIndices = data?.captions?.playerCaptionsTracklistRenderer?.defaultTranslationSourceTrackIndices as
+							| number[]
+							| undefined;
 						if (!Array.isArray(tracks) || tracks.length === 0) {
 							console.error('No captions found');
 							return null;
 						}
-						const picked = chooseTrack(
-							tracks,
-							args.preferredLanguages,
-							defaultCaptionTrackIndex,
-							defaultTranslationSourceTrackIndices,
-						);
+						const picked = chooseTrack(tracks, args.preferredLanguages, defaultCaptionTrackIndex, defaultTranslationSourceTrackIndices);
 						if (!picked) {
 							console.error('No suitable track found');
 							return null;
@@ -694,9 +646,7 @@ export default class ToolService {
 		],
 	]);
 
-	static schemas: OpenAi.ChatCompletionTool[] = Array.from(
-		ToolService.tools.values(),
-	).map((tool) => tool.schema);
+	static schemas: OpenAi.ChatCompletionTool[] = Array.from(ToolService.tools.values()).map((tool) => tool.schema);
 
 	static responsesSchemas: OpenAi.Responses.Tool[] = mapChatToolsToResponsesTools(ToolService.schemas);
 }

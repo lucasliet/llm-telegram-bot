@@ -1,10 +1,10 @@
+import { opencodeModels } from '@/config/models.ts';
 import OpencodeService from '@/service/openai/OpencodeService.ts';
 import { createVisionHandler } from './HandlerUtils.ts';
-import { opencodeModels } from '@/config/models.ts';
 
 const modelMap = {
-	'opencode': opencodeModels.mimo,
-	'spark': opencodeModels.museSpark,
+	opencode: opencodeModels.mimo,
+	spark: opencodeModels.museSpark,
 };
 
 /**

@@ -30,3 +30,5 @@ ReadableStreamDefaultReader.prototype.text = async function (): Promise<string> 
 	}
 	return fullText;
 };
+
+export {};

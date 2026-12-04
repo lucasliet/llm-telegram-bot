@@ -1,4 +1,4 @@
-import { assertEquals } from 'asserts';
+import { expect, test } from 'vitest';
 
 function readerFromLines(lines: string[]): ReadableStreamDefaultReader<Uint8Array> {
 	const enc = new TextEncoder();
@@ -10,7 +10,7 @@ function readerFromLines(lines: string[]): ReadableStreamDefaultReader<Uint8Arra
 	}).getReader();
 }
 
-Deno.test('OpenAIService.executeToolCalls parses tool_calls and forwards followup', async () => {
+test('OpenAIService.executeToolCalls parses tool_calls and forwards followup', async () => {
 	const mod = await import('../../src/service/openai/OpenAIService.ts');
 	const tools = await import('../../src/service/ToolService.ts');
 	(tools.default as any).tools.set('echo', { schema: {} as any, fn: (args: any) => ({ ok: args?.q }) });
@@ -28,5 +28,5 @@ Deno.test('OpenAIService.executeToolCalls parses tool_calls and forwards followu
 		const raw = dec.decode(value);
 		assembled += mod.responseMap(raw) || '';
 	}
-	assertEquals(assembled.includes('y'), true);
+	expect(assembled.includes('y')).toBe(true);
 });

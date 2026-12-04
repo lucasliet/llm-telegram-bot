@@ -1,9 +1,9 @@
+import { decodeBase64, encodeBase64 } from '@std/encoding/base64';
 import OpenAi from 'openai';
-import OpenAiService from '@/service/openai/OpenAIService.ts';
 import { cloudflareModels } from '@/config/models.ts';
 import { getWorkersAi } from '@/config/WorkersAi.ts';
-import { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
-import { decodeBase64, encodeBase64 } from 'base64';
+import OpenAiService from '@/service/openai/OpenAIService.ts';
+import type { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
 
 const { imageModel, sttModel, textModel } = cloudflareModels;
 
@@ -30,16 +30,8 @@ async function runChatCompletion(_url: string | URL | Request, init?: RequestIni
 }
 
 class CloudFlareService extends OpenAiService {
-	constructor(
-		model: string = textModel,
-		maxTokens: number = CLOUDFLARE_MAX_TOKENS,
-	) {
-		super(
-			new OpenAi({ apiKey: 'workers-ai-binding', fetch: runChatCompletion, maxRetries: 0 }),
-			model,
-			true,
-			maxTokens,
-		);
+	constructor(model: string = textModel, maxTokens: number = CLOUDFLARE_MAX_TOKENS) {
+		super(new OpenAi({ apiKey: 'workers-ai-binding', fetch: runChatCompletion, maxRetries: 0 }), model, true, maxTokens);
 	}
 
 	/**
@@ -50,12 +42,7 @@ class CloudFlareService extends OpenAiService {
 	 * @param prompt - Text prompt to accompany the images
 	 * @returns Streaming reply
 	 */
-	override generateTextFromImage(
-		userKey: string,
-		quote: string = '',
-		photosUrl: Promise<string>[],
-		prompt: string,
-	): Promise<StreamReplyResponse> {
+	override generateTextFromImage(userKey: string, quote: string = '', photosUrl: Promise<string>[], prompt: string): Promise<StreamReplyResponse> {
 		return super.generateTextFromImage(userKey, quote, photosUrl, prompt, true);
 	}
 
@@ -72,9 +59,9 @@ class CloudFlareService extends OpenAiService {
 		form.append('height', IMAGE_SIDE_PIXELS);
 		const multipart = new Response(form);
 
-		const { image } = await getWorkersAi().run(imageModel, {
+		const { image } = (await getWorkersAi().run(imageModel, {
 			multipart: { body: multipart.body, contentType: multipart.headers.get('content-type') },
-		}) as { image?: string };
+		})) as { image?: string };
 
 		if (!image) {
 			throw new Error('O modelo de imagem da Cloudflare não retornou nenhuma imagem');
@@ -89,11 +76,8 @@ class CloudFlareService extends OpenAiService {
 	 * @param _audioFileUrl - Unused, matches parent signature for compatibility
 	 * @returns Transcribed text
 	 */
-	override async transcribeAudio(
-		audioFile: Promise<Uint8Array>,
-		_audioFileUrl?: string,
-	): Promise<string> {
-		const { text } = await getWorkersAi().run(sttModel, { audio: encodeBase64(await audioFile) }) as { text: string };
+	override async transcribeAudio(audioFile: Promise<Uint8Array>, _audioFileUrl?: string): Promise<string> {
+		const { text } = (await getWorkersAi().run(sttModel, { audio: encodeBase64(await audioFile) })) as { text: string };
 
 		return text;
 	}
@@ -103,12 +87,8 @@ class CloudFlareService extends OpenAiService {
 	 * @param fileDataList - Array of file data with content and fileName
 	 * @returns Markdown of every file, separated by blank lines
 	 */
-	async transcribeFile(
-		fileDataList: { content: Promise<Uint8Array>; fileName: string }[],
-	): Promise<string> {
-		const files = await Promise.all(
-			fileDataList.map(async ({ content, fileName }) => ({ name: fileName, blob: new Blob([new Uint8Array(await content)]) })),
-		);
+	async transcribeFile(fileDataList: { content: Promise<Uint8Array>; fileName: string }[]): Promise<string> {
+		const files = await Promise.all(fileDataList.map(async ({ content, fileName }) => ({ name: fileName, blob: new Blob([new Uint8Array(await content)]) })));
 
 		const conversions = await getWorkersAi().toMarkdown(files);
 		const failed = conversions.find(({ format }) => format === 'error');

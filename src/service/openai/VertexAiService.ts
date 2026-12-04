@@ -1,8 +1,8 @@
 import process from 'node:process';
+import { decodeBase64 } from '@std/encoding/base64';
 import OpenAi from 'openai';
+import type { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
 import OpenAiService from './OpenAIService.ts';
-import { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
-import { decodeBase64 } from 'base64';
 
 const getVertexCredentialsBase64 = () => process.env.VERTEX_CREDENTIALS_BASE64 as string;
 const getVertexProjectId = () => process.env.VERTEX_PROJECT_ID as string;
@@ -11,11 +11,7 @@ const getVertexLocation = () => process.env.VERTEX_LOCATION || 'global';
 /**
  * Gets access token using refresh token (ADC credentials from gcloud CLI)
  */
-async function getAccessTokenFromRefreshToken(credentials: {
-	client_id: string;
-	client_secret: string;
-	refresh_token: string;
-}): Promise<string> {
+async function getAccessTokenFromRefreshToken(credentials: { client_id: string; client_secret: string; refresh_token: string }): Promise<string> {
 	const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -27,17 +23,14 @@ async function getAccessTokenFromRefreshToken(credentials: {
 		}),
 	});
 
-	const tokenData = await tokenResponse.json();
+	const tokenData = (await tokenResponse.json()) as { access_token: string };
 	return tokenData.access_token;
 }
 
 /**
  * Gets access token using service account credentials (JWT Bearer)
  */
-async function getAccessTokenFromServiceAccount(credentials: {
-	client_email: string;
-	private_key: string;
-}): Promise<string> {
+async function getAccessTokenFromServiceAccount(credentials: { client_email: string; private_key: string }): Promise<string> {
 	const now = Math.floor(Date.now() / 1000);
 	const header = { alg: 'RS256', typ: 'JWT' };
 	const payload = {
@@ -55,19 +48,10 @@ async function getAccessTokenFromServiceAccount(credentials: {
 	const unsignedToken = `${headerB64}.${payloadB64}`;
 
 	const privateKeyPem = credentials.private_key;
-	const pemContents = privateKeyPem
-		.replace('-----BEGIN PRIVATE KEY-----', '')
-		.replace('-----END PRIVATE KEY-----', '')
-		.replace(/\s/g, '');
+	const pemContents = privateKeyPem.replace('-----BEGIN PRIVATE KEY-----', '').replace('-----END PRIVATE KEY-----', '').replace(/\s/g, '');
 	const binaryDer = Uint8Array.from(atob(pemContents), (c) => c.charCodeAt(0));
 
-	const cryptoKey = await crypto.subtle.importKey(
-		'pkcs8',
-		binaryDer,
-		{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-		false,
-		['sign'],
-	);
+	const cryptoKey = await crypto.subtle.importKey('pkcs8', binaryDer, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
 
 	const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', cryptoKey, encoder.encode(unsignedToken));
 	const signatureB64 = btoa(String.fromCharCode(...new Uint8Array(signature)))
@@ -83,7 +67,7 @@ async function getAccessTokenFromServiceAccount(credentials: {
 		body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`,
 	});
 
-	const tokenData = await tokenResponse.json();
+	const tokenData = (await tokenResponse.json()) as { access_token: string };
 	return tokenData.access_token;
 }
 
@@ -138,21 +122,12 @@ export default class VertexAiService extends OpenAiService {
 		});
 	}
 
-	override async generateText(
-		userKey: string,
-		quote: string = '',
-		prompt: string,
-	): Promise<StreamReplyResponse> {
+	override async generateText(userKey: string, quote: string = '', prompt: string): Promise<StreamReplyResponse> {
 		await this.initializeAuth();
 		return super.generateText(userKey, quote, prompt);
 	}
 
-	override async generateTextFromImage(
-		userKey: string,
-		quote: string | undefined,
-		photosUrl: Promise<string>[],
-		prompt: string,
-	): Promise<StreamReplyResponse> {
+	override async generateTextFromImage(userKey: string, quote: string | undefined, photosUrl: Promise<string>[], prompt: string): Promise<StreamReplyResponse> {
 		await this.initializeAuth();
 		return super.generateTextFromImage(userKey, quote, photosUrl, prompt, true);
 	}

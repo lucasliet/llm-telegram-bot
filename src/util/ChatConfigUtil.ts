@@ -1,4 +1,4 @@
-import OpenAi from 'openai';
+import type OpenAi from 'openai';
 
 /**
  * Interface for StreamReplyResponse
@@ -32,9 +32,7 @@ export type ResponsesMessage = {
  * @param tools - An optional array of OpenAI ChatCompletionTool objects.
  * @returns An array of OpenAI.Responses.Tool objects.
  */
-export function mapChatToolsToResponsesTools(
-	tools?: OpenAi.Chat.Completions.ChatCompletionTool[],
-): OpenAi.Responses.Tool[] {
+export function mapChatToolsToResponsesTools(tools?: OpenAi.Chat.Completions.ChatCompletionTool[]): OpenAi.Responses.Tool[] {
 	if (!tools || tools.length === 0) {
 		return [];
 	}
@@ -70,11 +68,7 @@ export function mapChatToolsToResponsesTools(
  * @param maxTokens - Maximum tokens for generation
  * @returns Modified prompt with updated values
  */
-export function getSystemPrompt(
-	chatName: string,
-	model: string,
-	maxTokens: number,
-): string {
+export function getSystemPrompt(chatName: string, model: string, maxTokens: number): string {
 	return systemPrompt(chatName, model, maxTokens);
 }
 

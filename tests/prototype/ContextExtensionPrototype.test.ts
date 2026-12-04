@@ -1,9 +1,9 @@
-import { assertEquals } from 'asserts';
-import { assertSpyCalls, spy } from 'mock';
+import process from 'node:process';
+import { expect, test, vi } from 'vitest';
 import '../../src/prototype/StringExtensionPrototype.ts';
 import { Context } from 'grammy';
 
-Deno.env.set('ADMIN_USER_IDS', '123');
+process.env.ADMIN_USER_IDS = '123';
 
 /**
  * Creates a mock Context-like object with minimal API used by extensions.
@@ -15,8 +15,8 @@ function createContext(overrides: Partial<any> = {}) {
 		chat: { id: 1 },
 		from: { id: 123 },
 		message: { text: 'ping', message_id: 10 },
-		api: { editMessageText: spy(() => Promise.resolve()) },
-		reply: spy((text: string) => Promise.resolve({ text, message_id: 10 })),
+		api: { editMessageText: vi.fn(() => Promise.resolve()) },
+		reply: vi.fn((text: string) => Promise.resolve({ text, message_id: 10 })),
 		replyWithQuote: undefined,
 		replyInChunks: undefined,
 		streamReply: undefined,
@@ -25,10 +25,10 @@ function createContext(overrides: Partial<any> = {}) {
 	return Object.assign(base, overrides);
 }
 
-Deno.test('replyInChunks splits large messages and calls replyWithQuote', async () => {
+test('replyInChunks splits large messages and calls replyWithQuote', async () => {
 	const calls: any[] = [];
 	const ctx = createContext({
-		replyWithQuote: spy((text: string) => {
+		replyWithQuote: vi.fn((text: string) => {
 			calls.push(text);
 			return Promise.resolve({ message_id: 10 });
 		}),
@@ -37,14 +37,14 @@ Deno.test('replyInChunks splits large messages and calls replyWithQuote', async 
 	await import('../../src/prototype/ContextExtensionPrototype.ts');
 	await (Context.prototype as any).replyInChunks.call(ctx, big);
 	const ok = calls.length >= 2;
-	assertEquals(ok, true);
+	expect(ok).toBe(true);
 });
 
-Deno.test('replyInChunks fallback removes Markdown when reply fails', async () => {
+test('replyInChunks fallback removes Markdown when reply fails', async () => {
 	let first = true;
 	const calls: any[] = [];
 	const ctx = createContext({
-		replyWithQuote: spy((_text: string, cfg?: any) => {
+		replyWithQuote: vi.fn((_text: string, cfg?: any) => {
 			calls.push(cfg);
 			if (first) {
 				first = false;
@@ -57,23 +57,23 @@ Deno.test('replyInChunks fallback removes Markdown when reply fails', async () =
 	await (Context.prototype as any).replyInChunks.call(ctx, 'small');
 	const attemptedMarkdown = calls[0]?.parse_mode === 'Markdown';
 	const attemptedFallback = !calls[1];
-	assertEquals(attemptedMarkdown && attemptedFallback, true);
+	expect(attemptedMarkdown && attemptedFallback).toBe(true);
 });
 
-Deno.test('replyWithVisionNotSupportedByModel answers expected text', async () => {
+test('replyWithVisionNotSupportedByModel answers expected text', async () => {
 	const ctx = createContext({
-		replyWithQuote: spy((text: string) => {
+		replyWithQuote: vi.fn((text: string) => {
 			return (ctx as any).reply(text);
 		}),
 	});
 	await import('../../src/prototype/ContextExtensionPrototype.ts');
 	await (Context.prototype as any).replyWithVisionNotSupportedByModel.call(ctx);
-	assertEquals(ctx.reply.calls[0].args[0], 'esse modelo não suporta leitura de foto');
+	expect(ctx.reply.mock.calls[0][0]).toBe('esse modelo não suporta leitura de foto');
 });
 
-Deno.test('streamReply edits message and calls onComplete', async () => {
+test('streamReply edits message and calls onComplete', async () => {
 	const ctx = createContext({
-		replyWithQuote: spy(() => Promise.resolve({ message_id: 11 })),
+		replyWithQuote: vi.fn(() => Promise.resolve({ message_id: 11 })),
 	});
 	const encoder = new TextEncoder();
 	const reader = new ReadableStream<Uint8Array>({
@@ -83,34 +83,35 @@ Deno.test('streamReply edits message and calls onComplete', async () => {
 			controller.close();
 		},
 	}).getReader();
-	const onComplete = spy(() => Promise.resolve());
+	const onComplete = vi.fn(() => Promise.resolve());
 	await import('../../src/prototype/ContextExtensionPrototype.ts');
 	await (Context.prototype as any).streamReply.call(ctx, { reader, onComplete });
-	assertEquals(ctx.api.editMessageText.calls.length > 0, true);
-	assertEquals(onComplete.calls.length, 1);
+	expect(ctx.api.editMessageText.mock.calls.length > 0).toBe(true);
+	expect(onComplete).toHaveBeenCalledTimes(1);
 });
 
-Deno.test('extractContextKeys returns expected payload', async () => {
+test('extractContextKeys returns expected payload', async () => {
 	const ctx = createContext({
 		message: { text: 'hello', message_id: 22 },
 	});
 	await import('../../src/prototype/ContextExtensionPrototype.ts');
 	const keys = await (Context.prototype as any).extractContextKeys.call(ctx);
 	const ok = keys.userId === 123 && keys.userKey === 'user:123' && keys.contextMessage === 'hello';
-	assertEquals(ok, true);
+	expect(ok).toBe(true);
 });
 
-Deno.test('startTypingIndicator sets chat action and returns interval', async () => {
+test('startTypingIndicator sets chat action and returns interval', async () => {
 	await import('../../src/prototype/ContextExtensionPrototype.ts');
 
-	const mockSetInterval = spy(() => 123);
-	globalThis.setInterval = mockSetInterval;
+	const mockSetInterval = vi.fn((_handler: () => void, _timeout?: number) => 123);
+	const setIntervalSpy = vi.spyOn(globalThis, 'setInterval').mockImplementation(mockSetInterval as unknown as typeof setInterval);
 
 	const ctx = createContext();
 	const id = (Context.prototype as any).startTypingIndicator.call(ctx);
+	setIntervalSpy.mockRestore();
 
-	assertEquals(id, 123);
-	assertEquals(ctx.chatAction, 'typing');
-	assertSpyCalls(mockSetInterval, 1);
-	assertEquals((mockSetInterval.calls[0] as any).args[1], 4000);
+	expect(id).toBe(123);
+	expect(ctx.chatAction).toBe('typing');
+	expect(mockSetInterval).toHaveBeenCalledTimes(1);
+	expect(mockSetInterval.mock.calls[0][1]).toBe(4000);
 });

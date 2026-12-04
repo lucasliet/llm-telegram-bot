@@ -1,13 +1,7 @@
 import process from 'node:process';
-import { Context } from 'grammy';
-import { Voice } from 'grammy-types';
-
-import { getCurrentModel, setCurrentModel } from '@/repository/ChatRepository.ts';
-
-import { ModelCommand, modelCommands, WHITELISTED_MODELS } from '@/config/models.ts';
-import { escapeMarkdownV1 } from '@/util/MarkdownUtils.ts';
-import { deriveWebhookSecret } from '@/util/WebhookSecret.ts';
-
+import type { Context } from 'grammy';
+import type { Voice } from 'grammy/types';
+import { type ModelCommand, modelCommands, WHITELISTED_MODELS } from '@/config/models.ts';
 import {
 	handleCloudflare,
 	handleFala,
@@ -22,15 +16,14 @@ import {
 	handleVertex,
 	handleZai,
 } from '@/handlers/index.ts';
-
+import { getCurrentModel, setCurrentModel } from '@/repository/ChatRepository.ts';
 import { FileUtils } from '@/util/FileUtils.ts';
+import { escapeMarkdownV1 } from '@/util/MarkdownUtils.ts';
 import { getServiceForCommand } from '@/util/ServiceFactory.ts';
+import { deriveWebhookSecret } from '@/util/WebhookSecret.ts';
 
 const getToken = () => process.env.BOT_TOKEN as string;
-const getAdminUserIds = () =>
-	(process.env.ADMIN_USER_IDS as string)
-		.split('|')
-		.map((id) => parseInt(id));
+const getAdminUserIds = () => (process.env.ADMIN_USER_IDS as string).split('|').map((id) => parseInt(id, 10));
 
 /**
  * Builds the reply for a stored model preference that no longer exists, listing the commands that select a valid one
@@ -70,10 +63,7 @@ export default {
 	 * @param modelCallFunction - Function to call for the specific model
 	 * @returns Promise resolved once the reply was sent
 	 */
-	callAdminModel(
-		ctx: Context,
-		modelCallFunction: (ctx: Context) => Promise<void>,
-	): Promise<void> {
+	callAdminModel(ctx: Context, modelCallFunction: (ctx: Context) => Promise<void>): Promise<void> {
 		const userId = ctx.from?.id;
 		if (userId && getAdminUserIds().includes(userId)) {
 			return this.callModel(ctx, modelCallFunction);
@@ -88,10 +78,7 @@ export default {
 	 * @param modelCallFunction - Function to call for the specific model
 	 * @returns Promise resolved once the reply (or the error message) was sent
 	 */
-	async callModel(
-		ctx: Context,
-		modelCallFunction: (ctx: Context) => Promise<void>,
-	): Promise<void> {
+	async callModel(ctx: Context, modelCallFunction: (ctx: Context) => Promise<void>): Promise<void> {
 		console.info(`user: ${ctx.msg?.from?.id}, message: ${ctx.message?.text}`);
 
 		const startTime = Date.now();
@@ -189,11 +176,7 @@ Interações Premium:
 	 */
 	async setCurrentModel(ctx: Context): Promise<void> {
 		console.info(`user: ${ctx.msg?.from?.id}, message: ${ctx.message?.text}`);
-		const {
-			userId,
-			userKey,
-			contextMessage: message,
-		} = await ctx.extractContextKeys();
+		const { userId, userKey, contextMessage: message } = await ctx.extractContextKeys();
 
 		const command = (message || ctx.callbackQuery?.data) as ModelCommand;
 
@@ -283,12 +266,7 @@ Interações Premium:
 };
 
 export const downloadTelegramFile = (url: string): Promise<Uint8Array> => FileUtils.downloadTelegramFile(url);
-export const transcribeAudio = (
-	userId: number,
-	userKey: string,
-	ctx: Context,
-	audio: Voice,
-): Promise<string> => {
+export const transcribeAudio = (userId: number, userKey: string, ctx: Context, audio: Voice): Promise<string> => {
 	return FileUtils.transcribeAudio(userId, userKey, ctx, audio);
 };
 
@@ -344,7 +322,7 @@ function formatDate(value: string | number | Date | undefined | null): string {
 	if (!value) return 'n/a';
 	try {
 		const d = new Date(value as any);
-		if (isNaN(d.getTime())) return String(value);
+		if (Number.isNaN(d.getTime())) return String(value);
 		return d.toLocaleString('pt-BR', {
 			day: '2-digit',
 			month: '2-digit',

@@ -84,7 +84,7 @@ export class CloudflareKeyValueStore implements KeyValueStore {
 	 * @returns The stored value, or null when missing.
 	 */
 	async get<T>(key: string): Promise<T | null> {
-		return (await this.namespace.get(key, 'json') as T | null) ?? null;
+		return ((await this.namespace.get(key, 'json')) as T | null) ?? null;
 	}
 
 	/**

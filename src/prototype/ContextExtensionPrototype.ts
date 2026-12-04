@@ -1,9 +1,9 @@
 import { type Api, Context } from 'grammy';
-import { Audio, Document, Message, ParseMode, PhotoSize, Voice } from 'grammy-types';
-import { transcribeAudio } from '@/service/TelegramService.ts';
-import { toTelegramMarkdown } from '@/util/MarkdownUtils.ts';
+import type { Audio, Document, Message, ParseMode, PhotoSize, Voice } from 'grammy/types';
 import { COMPRESSION_WARNING_MSG } from '@/service/ContextCompressorService.ts';
-import { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
+import { transcribeAudio } from '@/service/TelegramService.ts';
+import type { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
+import { toTelegramMarkdown } from '@/util/MarkdownUtils.ts';
 
 const MARKDOWN_ERROR_MESSAGE = 'Error on markdown parse_mode, message:';
 
@@ -11,21 +11,15 @@ type Action = Parameters<Api['sendChatAction']>[1];
 
 declare module 'grammy' {
 	interface Context {
-		replyWithQuote(
-			output: string,
-			config?: { parse_mode: ParseMode },
-		): Promise<Message.TextMessage>;
+		replyWithQuote(output: string, config?: { parse_mode: ParseMode }): Promise<Message.TextMessage>;
 
 		replyWithVisionNotSupportedByModel(): Promise<Message.TextMessage>;
 
-		startTypingIndicator(): number;
+		startTypingIndicator(): ReturnType<typeof setInterval>;
 
 		replyInChunks(output: string): Promise<void>;
 
-		streamReply(
-			response: StreamReplyResponse,
-			lastResult?: string,
-		): Promise<void>;
+		streamReply(response: StreamReplyResponse, lastResult?: string): Promise<void>;
 
 		extractContextKeys(): Promise<{
 			userId: number;
@@ -44,11 +38,7 @@ declare module 'grammy' {
 /**
  * Reply to a message with quoting the original message
  */
-Context.prototype.replyWithQuote = function (
-	this: Context,
-	output: string,
-	config?: { parse_mode: ParseMode },
-) {
+Context.prototype.replyWithQuote = function (this: Context, output: string, config?: { parse_mode: ParseMode }) {
 	return this.reply(output, {
 		reply_to_message_id: this.message?.message_id,
 		...config,
@@ -58,16 +48,14 @@ Context.prototype.replyWithQuote = function (
 /**
  * Reply that the model doesn't support vision capabilities
  */
-Context.prototype.replyWithVisionNotSupportedByModel = function (
-	this: Context,
-) {
+Context.prototype.replyWithVisionNotSupportedByModel = function (this: Context) {
 	return this.replyWithQuote('esse modelo não suporta leitura de foto');
 };
 
 /**
  * Start typing indicator that persists by re-sending every 4 seconds
  */
-Context.prototype.startTypingIndicator = function (this: Context): number {
+Context.prototype.startTypingIndicator = function (this: Context): ReturnType<typeof setInterval> {
 	this.chatAction = 'typing';
 	return setInterval(() => {
 		this.chatAction = 'typing';
@@ -77,10 +65,7 @@ Context.prototype.startTypingIndicator = function (this: Context): number {
 /**
  * Split a large response into multiple message chunks, sent in order
  */
-Context.prototype.replyInChunks = async function (
-	this: Context,
-	output: string,
-): Promise<void> {
+Context.prototype.replyInChunks = async function (this: Context, output: string): Promise<void> {
 	if (output.length > 4096) {
 		const outputChunks = output.match(/[\s\S]{1,4093}/g)!;
 
@@ -111,11 +96,7 @@ async function replyWithMarkdownFallback(ctx: Context, output: string): Promise<
 /**
  * Stream a response to the user with periodic updates
  */
-Context.prototype.streamReply = async function (
-	this: Context,
-	response: StreamReplyResponse,
-	lastResult?: string,
-): Promise<void> {
+Context.prototype.streamReply = async function (this: Context, response: StreamReplyResponse, lastResult?: string): Promise<void> {
 	const { reader, onComplete, responseMap, isCompressed } = response;
 
 	if (isCompressed) {
@@ -135,48 +116,30 @@ Context.prototype.streamReply = async function (
 		result += chunk;
 
 		if (result.length > 4093) {
-			result = result.removeThinkingChatCompletion()
-				.convertBlackBoxWebSearchSourcesToMarkdown();
+			result = result.removeThinkingChatCompletion().convertBlackBoxWebSearchSourcesToMarkdown();
 
 			if (result.length > 4093) {
 				const remainingChunk = result.substring(4093) + chunk;
 				result = result.substring(0, 4093);
 
-				const updateResult = await editMessageWithCompletionEvery3Seconds(
-					this,
-					message_id,
-					result,
-					lastUpdate,
-					lastSentMessage,
-					true,
-				);
+				const updateResult = await editMessageWithCompletionEvery3Seconds(this, message_id, result, lastUpdate, lastSentMessage, true);
 				lastUpdate = updateResult.timestamp;
 				lastSentMessage = updateResult.lastMessage;
 				await onComplete(result);
-				return this.streamReply(
-					{ reader, onComplete, responseMap, isCompressed: false },
-					remainingChunk,
-				);
+				return this.streamReply({ reader, onComplete, responseMap, isCompressed: false }, remainingChunk);
 			}
 		}
 
-		const updateResult = await editMessageWithCompletionEvery3Seconds(
-			this,
-			message_id,
-			result,
-			lastUpdate,
-			lastSentMessage,
-		);
+		const updateResult = await editMessageWithCompletionEvery3Seconds(this, message_id, result, lastUpdate, lastSentMessage);
 		lastUpdate = updateResult.timestamp;
 		lastSentMessage = updateResult.lastMessage;
 	}
 
-	let sanitizedResult = result.removeThinkingChatCompletion()
-		.convertBlackBoxWebSearchSourcesToMarkdown();
+	let sanitizedResult = result.removeThinkingChatCompletion().convertBlackBoxWebSearchSourcesToMarkdown();
 
 	if (sanitizedResult.length > 4093) {
 		const remainingChunk = sanitizedResult.substring(4093);
-		sanitizedResult = sanitizedResult.substring(0, 4093) + '...';
+		sanitizedResult = `${sanitizedResult.substring(0, 4093)}...`;
 		await this.replyInChunks(remainingChunk);
 	}
 
@@ -188,7 +151,7 @@ Context.prototype.streamReply = async function (
  * Extract common context keys from the message
  */
 Context.prototype.extractContextKeys = async function (this: Context) {
-	const userId = this.from?.id!;
+	const userId = this.from?.id as number;
 	const userKey = `user:${userId}`;
 	const audio = this.message?.voice || this.message?.audio;
 	const richContent = extractRichMessageContent(this.message?.rich_message);
@@ -205,9 +168,7 @@ Context.prototype.extractContextKeys = async function (this: Context) {
  * @param message - Telegram message carrying optional photo sizes or an image document
  * @returns Photo-like entries ready for the vision path
  */
-function getReadablePhotos(
-	message?: { photo?: PhotoSize[]; document?: Document },
-): PhotoSize[] | Document[] | undefined {
+function getReadablePhotos(message?: { photo?: PhotoSize[]; document?: Document }): PhotoSize[] | Document[] | undefined {
 	if (message?.photo?.length) {
 		return [message.photo[message.photo.length - 1]];
 	}
@@ -223,16 +184,14 @@ function getReadablePhotos(
  * @param richMessage - The rich message payload from the Telegram message
  * @returns Extracted text (joined paragraphs) and individual photos when present
  */
-function extractRichMessageContent(richMessage?: {
-	blocks?: Record<string, unknown>[];
-}): { text?: string; photos?: PhotoSize[] } {
+function extractRichMessageContent(richMessage?: { blocks?: readonly object[] }): { text?: string; photos?: PhotoSize[] } {
 	if (!richMessage?.blocks?.length) return {};
 
 	const texts: string[] = [];
 	const photos: PhotoSize[] = [];
 
 	for (const block of richMessage.blocks) {
-		collectRichBlockContent(block, texts, photos);
+		collectRichBlockContent(block as Record<string, unknown>, texts, photos);
 	}
 
 	return {
@@ -247,11 +206,7 @@ function extractRichMessageContent(richMessage?: {
  * @param texts - Accumulator for extracted plain text
  * @param photos - Accumulator for extracted photos (largest size of each)
  */
-function collectRichBlockContent(
-	block: Record<string, unknown>,
-	texts: string[],
-	photos: PhotoSize[],
-): void {
+function collectRichBlockContent(block: Record<string, unknown>, texts: string[], photos: PhotoSize[]): void {
 	const blockType = block.type as string;
 
 	if (blockType === 'photo' && Array.isArray(block.photo) && block.photo.length) {
@@ -283,11 +238,7 @@ function collectRichBlockContent(
  * @param texts - Accumulator for extracted plain text
  * @param photos - Accumulator for extracted photos
  */
-function collectRichValue(
-	value: unknown,
-	texts: string[],
-	photos?: PhotoSize[],
-): void {
+function collectRichValue(value: unknown, texts: string[], photos?: PhotoSize[]): void {
 	if (typeof value !== 'object' || value === null) {
 		if (typeof value === 'string' && value) texts.push(value);
 		return;
@@ -318,12 +269,7 @@ function flattenRichText(richText: unknown): string {
 /**
  * Helper function to get text from a message, transcribing audio if needed
  */
-function getTextMessage(
-	userId: number,
-	userKey: string,
-	ctx: Context,
-	audio?: Voice,
-): Promise<string | undefined> {
+function getTextMessage(userId: number, userKey: string, ctx: Context, audio?: Voice): Promise<string | undefined> {
 	if (audio) {
 		return transcribeAudio(userId, userKey, ctx, audio);
 	}
@@ -333,10 +279,7 @@ function getTextMessage(
 /**
  * Decode text from the response stream
  */
-function decodeStreamResponseText(
-	responseMessage: Uint8Array,
-	responseMap?: (responseBody: string) => string,
-): string {
+function decodeStreamResponseText(responseMessage: Uint8Array, responseMap?: (responseBody: string) => string): string {
 	const decoder = new TextDecoder();
 	const decodedText = decoder.decode(responseMessage);
 	return responseMap ? responseMap(decodedText) : decodedText;

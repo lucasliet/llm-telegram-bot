@@ -1,8 +1,8 @@
-import { assertEquals, assertStringIncludes } from 'asserts';
+import type OpenAi from 'openai';
+import { expect, test } from 'vitest';
 import { ContextCompressorService } from '@/service/ContextCompressorService.ts';
-import OpenAi from 'openai';
 
-Deno.test('ContextCompressorService.compressHistory should use the correct prompt and return summary', async () => {
+test('ContextCompressorService.compressHistory should use the correct prompt and return summary', async () => {
 	const history: OpenAi.ChatCompletionMessageParam[] = [
 		{ role: 'user', content: 'Oi, meu nome é Lucas.' },
 		{ role: 'assistant', content: 'Olá Lucas!' },
@@ -12,15 +12,15 @@ Deno.test('ContextCompressorService.compressHistory should use the correct promp
 
 	const mockService = {
 		generateText: (_userKey: string, _quote: string, prompt: string) => {
-			assertStringIncludes(prompt, 'You are an expert context compressor');
-			assertStringIncludes(prompt, 'Output the summary in Portuguese (pt-BR)');
-			assertStringIncludes(prompt, 'Oi, meu nome é Lucas.');
+			expect(prompt).toContain('You are an expert context compressor');
+			expect(prompt).toContain('Output the summary in Portuguese (pt-BR)');
+			expect(prompt).toContain('Oi, meu nome é Lucas.');
 
 			const encoder = new TextEncoder();
 			const chunk = JSON.stringify({ choices: [{ delta: { content: mockResponseContent } }] });
 			const stream = new ReadableStream<Uint8Array>({
 				start(controller) {
-					controller.enqueue(encoder.encode(chunk + '\n'));
+					controller.enqueue(encoder.encode(`${chunk}\n`));
 					controller.close();
 				},
 			});
@@ -40,11 +40,11 @@ Deno.test('ContextCompressorService.compressHistory should use the correct promp
 
 	const result = await ContextCompressorService.compressHistory(history, mockService as any, 'test-user-key');
 
-	assertEquals(result.role, 'assistant');
-	assertEquals((result as any).content, `[Resumo do contexto anterior]\n${mockResponseContent}`);
+	expect(result.role).toBe('assistant');
+	expect((result as any).content).toEqual(`[Resumo do contexto anterior]\n${mockResponseContent}`);
 });
 
-Deno.test('ContextCompressorService.compressIfNeeded should return false if tokens are below threshold', async () => {
+test('ContextCompressorService.compressIfNeeded should return false if tokens are below threshold', async () => {
 	const history: OpenAi.ChatCompletionMessageParam[] = [{ role: 'user', content: 'Short message' }];
 	const maxTokens = 10000;
 	const model = 'gpt-4o';
@@ -52,11 +52,11 @@ Deno.test('ContextCompressorService.compressIfNeeded should return false if toke
 
 	const result = await ContextCompressorService.compressIfNeeded(history, maxTokens, model, mockOpenAi);
 
-	assertEquals(result.didCompress, false);
-	assertEquals(result.history, history);
+	expect(result.didCompress).toBe(false);
+	expect(result.history).toEqual(history);
 });
 
-Deno.test('ContextCompressorService.compressIfNeeded should return true and compressed history if tokens exceed threshold', async () => {
+test('ContextCompressorService.compressIfNeeded should return true and compressed history if tokens exceed threshold', async () => {
 	const longText = 'A'.repeat(1000);
 	const history: OpenAi.ChatCompletionMessageParam[] = [{ role: 'user', content: longText }];
 	const maxTokens = 100;
@@ -76,7 +76,7 @@ Deno.test('ContextCompressorService.compressIfNeeded should return true and comp
 
 	const result = await ContextCompressorService.compressIfNeeded(history, maxTokens, model, mockOpenAi);
 
-	assertEquals(result.didCompress, true);
-	assertEquals(result.history.length, 1);
-	assertEquals((result.history[0] as any).content, `[Resumo do contexto anterior]\n${mockResponseContent}`);
+	expect(result.didCompress).toBe(true);
+	expect(result.history.length).toBe(1);
+	expect((result.history[0] as any).content).toEqual(`[Resumo do contexto anterior]\n${mockResponseContent}`);
 });

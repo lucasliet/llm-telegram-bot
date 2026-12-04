@@ -27,7 +27,7 @@ export class CopilotAuth {
 	private readonly copilotTokenUrl = 'https://api.github.com/copilot_internal/v2/token';
 
 	private readonly commonHeaders = {
-		'Accept': 'application/json',
+		Accept: 'application/json',
 		'Content-Type': 'application/json',
 	};
 
@@ -129,10 +129,10 @@ export class CopilotAuth {
 		const response = await fetch(this.copilotTokenUrl, {
 			method: 'GET',
 			headers: {
-				'Authorization': `token ${accessToken}`,
+				Authorization: `token ${accessToken}`,
 				'Editor-Version': 'vscode/1.95.0',
 				'User-Agent': 'GitHubCopilotChat/0.22.4',
-				'Accept': 'application/json',
+				Accept: 'application/json',
 			},
 		});
 

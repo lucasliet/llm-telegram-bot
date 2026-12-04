@@ -1,5 +1,3 @@
-[![Coverage Status](https://coveralls.io/repos/github/lucasliet/llm-telegram-bot/badge.svg?branch=main)](https://coveralls.io/github/lucasliet/llm-telegram-bot?branch=main)
-
 # Instruções
 
 acesse o bot via telegram [@llm_gemini_bot](https://t.me/llm_gemini_bot)
@@ -11,18 +9,19 @@ esse bot utiliza o modelo gratuito do OpenRouter para responder as mensagens por
 um histórico da conversa é mantido para mensagens encadiadas, porém com expiração de 30 dias após a ultima mensagem, também pode ser apagado manualmente com
 o commando `/clear` ou resumido com `/compress`
 
-esse projeto roda no [Cloudflare Workers](https://developers.cloudflare.com/workers/) (entrada `worker.ts`, bundle gerado com `deno bundle`) e usa o
+esse projeto roda no [Cloudflare Workers](https://developers.cloudflare.com/workers/) (entrada `src/worker.ts`, empacotada diretamente pelo Wrangler) e usa o
 [Workers KV](https://developers.cloudflare.com/kv/) para armazenamento persistente de chaves. O webhook apenas enfileira cada update numa
 [Cloudflare Queue](https://developers.cloudflare.com/queues/) e o consumidor da fila executa o bot, já que respostas de modelos podem demorar mais do que o
-Telegram espera pelo webhook. Localmente, o `main.ts` roda o bot em long polling com estado em memória.
+Telegram espera pelo webhook. Localmente, o `src/main.ts` roda o bot em long polling no Node.js, com estado em memória.
 
 ### Deploy (Cloudflare Workers)
 
 ```bash
-npx wrangler@4.143.1 login
-npx wrangler@4.143.1 queues create llm-telegram-bot-updates   # apenas na primeira vez
-npx wrangler@4.143.1 secret put BOT_TOKEN   # repita para ADMIN_USER_IDS e cada api key usada
-deno task deploy
+npm ci
+npx wrangler login
+npx wrangler queues create llm-telegram-bot-updates   # apenas na primeira vez
+npx wrangler secret put BOT_TOKEN   # repita para ADMIN_USER_IDS e cada api key usada
+npm run deploy
 ```
 
 - em outra conta Cloudflare, crie um namespace KV e troque o `id` em `kv_namespaces` no `wrangler.jsonc`; os bindings `KV`, `AI` (Workers AI) e
@@ -64,10 +63,11 @@ apenas admins).
 
 ## Uso Local
 
-- um script para execução local da aplicação está disponível em [devrun.sh](./devrun.sh), esse script carrega o `.env`, roda o `main.ts` em long polling
-  (com `--watch`) e, ao encerrar, executa o comando `curl` para configurar novamente o webhook do bot para uso por servidor, caso o deno não esteja instalado,
-  será executado seu script de instalação
-- `deno task dev:worker` roda o worker localmente no workerd (`wrangler dev`), com os bindings do `wrangler.jsonc`
+- requer [Node.js](https://nodejs.org/) 22.9 ou superior; instale as dependências com `npm ci`
+- `npm run dev` roda o `src/main.ts` em long polling com [tsx](https://tsx.is/) (recarrega a cada alteração e lê o `.env`, se existir); ao encerrar, o
+  webhook de produção é registrado de novo no Telegram
+- `npm run dev:worker` roda o worker localmente no workerd (`wrangler dev`), com os bindings do `wrangler.jsonc`; os segredos locais ficam em `.dev.vars`. O binding do Workers AI é sempre remoto, então é preciso estar autenticado na Cloudflare (`npx wrangler login` ou `CLOUDFLARE_API_TOKEN`)
+- `npm run webhook` registra o webhook em `SERVER_URL` manualmente
 
 - variáveis de ambiente necessárias para execução local:
   - `SERVER_URL` - (opcional, o padrão é a url de produção) url do webhook do servidor em produção, restaurada no Telegram quando o script local encerra, exemplo:
@@ -78,26 +78,27 @@ apenas admins).
 - variaveis opcionais, para uso dos diferentes modelos de linguagem:
   - os modelos da Cloudflare (`gemma:`, `qwen:`, `cloudflareImage:`, fallback de transcrição de áudio) usam o binding `AI` do
     [Workers AI](https://developers.cloudflare.com/workers-ai/configuration/bindings/) declarado no `wrangler.jsonc`, sem api key; por isso só funcionam no
-    worker (`deno task dev:worker` ou deploy), não no long polling local
+    worker (`npm run dev:worker` ou deploy), não no long polling local
   - `OPENCODE_API_KEY` - api key obrigatória do [OpenCode Go](https://opencode.ai/zen) para uso dos modelos pagos (`/opencode`, `/spark`), restritos a admins
     (`OPENCODE_BASE_URL` troca a url base, opcional)
   - `OPENAI_API_KEY` - api key da [OpenAI](https://platform.openai.com/api-keys) para geração de imagens com `gptImage:`
   - `PERPLEXITY_API_KEY` - api key da [Perplexity](https://docs.perplexity.ai/guides/getting-started) para uso do modelo pago
   - `OPENROUTER_API_KEY` - api key da [OpenRouter](https://openrouter.ai/settings/keys) para uso do modelo gratuito (`free:`)
   - `COPILOT_GITHUB_TOKEN` - token do [Copilot](https://github.com/features/copilot) para uso do modelo pago. Para obter o token, rode
-    `./devrun.sh copilot-login` e siga o fluxo de login do GitHub, ou configure a extensão do Copilot no [neovim](https://github.com/zbirenbaum/copilot.lua) e
+    `npm run copilot-login` e siga o fluxo de login do GitHub, ou configure a extensão do Copilot no [neovim](https://github.com/zbirenbaum/copilot.lua) e
     extraia o token do arquivo `~/.config/github-copilot/apps.json`.
   - `ZHIPU_API_KEY` - api key da [Z.ai](https://z.ai/) para uso dos modelos GLM (`zai:`, `glm:`, `glmflash:`)
   - `LUA_CHAT_EMAIL` e `LUA_CHAT_PASSWORD` - conta do [LUA Chat](https://chat.8th.vision) para `lua:` e para o TTS do `fala:`
   - `TAVILY_API_KEY` - api key da [Tavily](https://tavily.com/) para a ferramenta de busca `search_tavily`
-  - `VERTEX_CREDENTIALS_BASE64` - credenciais do [Vertex AI](https://cloud.google.com/vertex-ai) em base64 (service account ou ADC)
+  - `VERTEX_CREDENTIALS_BASE64` - credenciais do [Vertex AI](https://cloud.google.com/vertex-ai) em base64 (service account ou ADC, ex.: `base64 < ~/.config/gcloud/application_default_credentials.json`)
   - `VERTEX_PROJECT_ID` - ID do projeto GCP para o Vertex AI
   - `VERTEX_LOCATION` - região do Vertex AI (padrão: `global`)
   - `OPENWEBUI_API_KEY` - api key do [OpenWebUI](https://openwebui.com/)
 
-- crie um arquivo .env na raiz do projeto e configure as variaveis de ambiente nele, no formato `VARIAVEL=valor`
+- crie um arquivo .env na raiz do projeto (há um modelo em [.env.example](./.env.example)) e configure as variaveis de ambiente nele, no formato
+  `VARIAVEL=valor`
   ```bash
-  ./devrun.sh
+  npm run dev
   ```
 
 ## Mudando a Fonte de um Modelo para Outro Provedor
@@ -118,14 +119,17 @@ Este projeto inclui um conjunto abrangente de testes automatizados para garantir
 Para executar todos os testes:
 
 ```bash
-deno task test
+npm test
 ```
 
 Para executar um teste específico:
 
 ```bash
-deno test -A tests/service/TelegramService.test.ts
+npx vitest run tests/service/TelegramService.test.ts
 ```
+
+Os testes usam [Vitest](https://vitest.dev/) e rodam dentro do workerd, o mesmo runtime de produção. `npm run verify` executa lint, checagem de tipos, testes
+e o empacotamento do worker, a mesma sequência do CI.
 
 ### Estrutura de testes
 
