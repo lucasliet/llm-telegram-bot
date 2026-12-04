@@ -2,8 +2,12 @@ import { fileURLToPath } from 'node:url';
 import { cloudflareTest } from '@cloudflare/vitest-plugin';
 import { defineConfig } from 'vitest/config';
 
-// Tests run inside workerd, the same runtime as production. Remote bindings (Workers AI) are turned off:
-// tests inject a stand-in for the binding, so they need neither credentials nor network.
+/**
+ * Tests run inside workerd, the same runtime as production. Remote bindings (Workers AI) are turned off:
+ * tests inject a stand-in for the binding, so they need neither credentials nor network.
+ * `tests/setup.ts` lets the lz4 codec behind ChatRepository compile WebAssembly at import time, which workerd only allows
+ * during startup, and node-html-parser is pre-bundled because its dependencies only resolve inside workerd that way.
+ */
 export default defineConfig({
 	plugins: [
 		cloudflareTest({
@@ -15,9 +19,7 @@ export default defineConfig({
 	resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 	test: {
 		include: ['tests/**/*.test.ts'],
-		// lz4 (behind ChatRepository) compiles WebAssembly at import time, which workerd only allows during startup
 		setupFiles: ['tests/setup.ts'],
-		// node-html-parser's dependencies only resolve inside workerd when pre-bundled
 		deps: { optimizer: { ssr: { enabled: true, include: ['node-html-parser'] } } },
 	},
 });

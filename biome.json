@@ -8,7 +8,20 @@
 		"rules": {
 			"preset": "recommended",
 			"suspicious": { "noExplicitAny": "off" },
-			"style": { "noNonNullAssertion": "off" },
+			"style": {
+				"noNonNullAssertion": "off",
+				"noRestrictedImports": {
+					"level": "error",
+					"options": {
+						"paths": {
+							"grammy/types": {
+								"importNames": ["InputFile"],
+								"message": "Importe InputFile de 'grammy': no bundle do Workers, grammy/types resolve para outro build e o upload falha."
+							}
+						}
+					}
+				}
+			},
 			"complexity": { "noStaticOnlyClass": "off", "noThisInStatic": "off" }
 		}
 	}
