@@ -45,7 +45,7 @@ export const adminHelpMessage = `*Comandos inline*:
 \\- \`lua:\` mensagem \\- Faz uma pergunta usando o __LUA Chat__ \\(8th\\.vision\\)
 \\- \`search:\` mensagem \\- Faz uma pergunta usando o __Sonar__ pela __Perplexity__
 \\- \`reasonSearch:\` mensagem \\- Faz uma pergunta usando o __Sonar Reasoning Pro__
-\\- \`zai:\` mensagem \\- GLM automático \\(flash ou padrão conforme a complexidade\\) pelo __Zai__
+\\- \`zai:\` mensagem \\- Faz uma pergunta usando o __GLM 5\\.3 Flash__ pelo __Zai__
 \\- \`glm:\` mensagem \\- Faz uma pergunta usando o __GLM 5\\.3__ pelo __Zai__
 \\- \`glmflash:\` mensagem \\- Faz uma pergunta usando o __GLM 5\\.3 Flash__ pelo __Zai__
 \\- \`fala:\` mensagem \\- Faz uma pergunta usando __LUA / Elevenlabs__ para TTS
@@ -54,6 +54,7 @@ export const adminHelpMessage = `*Comandos inline*:
 \\- /lembretes \\- Lista seus lembretes pendentes
 \\- /cancelarlembrete \\- Cancela um lembrete
 \\- Roteamento automático: peça uma imagem, busca, áudio ou lembrete em linguagem natural
+\\- Com o modelo \`/zai\` selecionado, a escolha entre __GLM 5\\.3__ e __GLM 5\\.3 Flash__ é automática conforme a complexidade
 
 *Seleção de modelos de linguagem*:`;
 

@@ -1,4 +1,12 @@
-import { isSystemOneFeatureEnabled, SYSTEM_ONE_LIMITS, SYSTEM_ONE_MODELS, SYSTEM_ONE_THRESHOLDS } from '@/config/systemOne.ts';
+import type { ClefModelId } from '@/config/systemOne.ts';
+import {
+	CLAIRIC_MAX_INPUT_TOKENS,
+	CLEF_CONTEXT_TOKENS,
+	isSystemOneFeatureEnabled,
+	SYSTEM_ONE_LIMITS,
+	SYSTEM_ONE_MODELS,
+	SYSTEM_ONE_THRESHOLDS,
+} from '@/config/systemOne.ts';
 import { acceptList, chunkText, noulValue, trimForState } from '@/service/systemone/SystemOneAnswers.ts';
 import { runClairic, runClef } from '@/service/systemone/SystemOneClient.ts';
 import type { ClefNoulAnswer, ClefNoulQuestion } from '@/service/systemone/types.ts';
@@ -16,12 +24,36 @@ export const INJECTION_WARNING =
 
 const USER_QUERY_CHARS = 2000;
 const TOOL_ARGUMENTS_CHARS = 500;
-const TOOL_RESULT_STATE_CHARS = 200_000;
+const CHARS_PER_TOKEN = 3;
+const CLEF_CHARS_PER_TOKEN = 2.5;
+const CLEF_OVERHEAD_TOKENS = 2000;
+const CLAIRIC_OVERHEAD_TOKENS = 1500;
+const STATE_FIXED_CHARS = USER_QUERY_CHARS + TOOL_ARGUMENTS_CHARS + 400;
 const PREVIEW_CHARS = 500;
 const FLAGGED_CONTENT_CHARS = 1500;
 const LONG_RESULT_CHARS = 12_000;
 const MAX_SNIPPETS = 16;
 const SNIPPETS_PER_CHUNK = 8;
+
+/**
+ * Largest tool_result, in characters, that fits the Clef context of a model at a conservative 2.5 characters per token (JSON and URLs tokenise densely) after the overhead of the questions and the other state fields.
+ *
+ * @param model - Clef model that will receive the state.
+ * @returns The character budget for the tool_result field.
+ */
+export function clefToolResultBudgetChars(model: ClefModelId): number {
+	return Math.floor((CLEF_CONTEXT_TOKENS[model] - CLEF_OVERHEAD_TOKENS) * CLEF_CHARS_PER_TOKEN) - STATE_FIXED_CHARS;
+}
+
+/**
+ * Largest Clairic chunk, in characters, that fits CLAIRIC_MAX_INPUT_TOKENS at about 3 characters per token after the overhead of the state wrapper and fields.
+ *
+ * @returns The chunk size, never above the configured snippet chunk size.
+ */
+export function clairicChunkBudgetChars(): number {
+	const fits = (CLAIRIC_MAX_INPUT_TOKENS - CLAIRIC_OVERHEAD_TOKENS) * CHARS_PER_TOKEN - USER_QUERY_CHARS;
+	return Math.min(SYSTEM_ONE_LIMITS.snippetChunkChars, fits);
+}
 
 /**
  * Clef timeout in milliseconds used for large tool results handled by the full Clef model.
@@ -102,7 +134,7 @@ export async function extractRelevantSnippets(userQuery: string, text: string, t
 async function collectSnippets(userQuery: string, text: string, toolName?: string): Promise<string[]> {
 	const startedAt = Date.now();
 	const label = toolName ? `Tool result (${toolName}, part` : 'Tool result (part';
-	const chunks = chunkText(text, SYSTEM_ONE_LIMITS.snippetChunkChars, SYSTEM_ONE_LIMITS.snippetMaxChunks);
+	const chunks = chunkText(text, clairicChunkBudgetChars(), SYSTEM_ONE_LIMITS.snippetMaxChunks);
 	const question = trimForState(userQuery, USER_QUERY_CHARS);
 	const snippets: string[] = [];
 	let totalChars = 0;
@@ -169,7 +201,7 @@ async function decide(input: ToolResultFilterInput): Promise<ToolResultFilterOut
 		...(askRelevant ? { relevant: RELEVANT_QUESTION } : {}),
 		...(askInjection ? { injection: INJECTION_QUESTION } : {}),
 	};
-	const model = resultText.length <= SYSTEM_ONE_LIMITS.toolResultClefFlashMaxChars ? SYSTEM_ONE_MODELS.clefFlash : SYSTEM_ONE_MODELS.clef;
+	const model = resultText.length <= clefToolResultBudgetChars(SYSTEM_ONE_MODELS.clefFlash) ? SYSTEM_ONE_MODELS.clefFlash : SYSTEM_ONE_MODELS.clef;
 	const output = await runClef(
 		askRelevant ? 'toolResults' : 'guardrail',
 		model,
@@ -178,7 +210,7 @@ async function decide(input: ToolResultFilterInput): Promise<ToolResultFilterOut
 				user_question: trimForState(userQuery, USER_QUERY_CHARS),
 				tool: toolName,
 				tool_arguments: trimForState(toolArguments, TOOL_ARGUMENTS_CHARS),
-				tool_result: trimForState(resultText, TOOL_RESULT_STATE_CHARS),
+				tool_result: trimForState(resultText, clefToolResultBudgetChars(model)),
 			},
 			questions,
 		},

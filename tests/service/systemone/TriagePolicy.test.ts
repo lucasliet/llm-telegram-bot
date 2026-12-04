@@ -94,6 +94,20 @@ describe('resolveRoute', () => {
 		});
 	});
 
+	test.each(['generate_image', 'web_search', 'reply_audio'] as const)('%s with a photo or PDF attached resolves to chat, even for admins', (intent) => {
+		expect(resolveRoute(decision({ intent, intentProbability: 0.99, intentConfidence: 0.99 }), { ...adminCtx, hasAttachment: true })).toEqual({
+			route: 'chat',
+			reason: 'attachment_present',
+		});
+		expect(resolveRoute(decision({ intent, intentProbability: 0.99, intentConfidence: 0.99 }), adminCtx).route).toBe(intent);
+	});
+
+	test('set_reminder and extract_from_attachment keep their routes with an attachment', () => {
+		const ctx = { ...adminCtx, hasAttachment: true };
+		expect(resolveRoute(decision({ intent: 'set_reminder', intentProbability: 0.99 }), ctx).route).toBe('set_reminder');
+		expect(resolveRoute(decision({ intent: 'extract_from_attachment' }), ctx).route).toBe('extract_from_attachment');
+	});
+
 	test('extraction without an attachment falls back to chat', () => {
 		expect(resolveRoute(decision({ intent: 'extract_from_attachment' }), adminCtx)).toEqual({ route: 'chat', reason: 'no_attachment' });
 	});

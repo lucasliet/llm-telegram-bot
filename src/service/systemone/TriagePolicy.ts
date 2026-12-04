@@ -32,6 +32,7 @@ export const FREE_GUARD_CAUTION_PROMPT =
 export const SILENT_VOICE_REPLY = 'Não consegui ouvir nada nessa mensagem de voz. 🎙️';
 
 const SIDE_EFFECT_INTENTS: ReadonlySet<string> = new Set(['generate_image', 'reply_audio', 'set_reminder']);
+const ATTACHMENT_BLOCKED_INTENTS: ReadonlySet<string> = new Set(['generate_image', 'web_search', 'reply_audio']);
 const ADMIN_ONLY_INTENTS: ReadonlySet<string> = new Set(['generate_image', 'web_search', 'reply_audio']);
 
 /**
@@ -49,6 +50,7 @@ export function resolveRoute(decision: TriageDecision | null | undefined, ctx: R
 	const minProbability = SIDE_EFFECT_INTENTS.has(intent) ? SYSTEM_ONE_THRESHOLDS.sideEffectIntentMinProbability : SYSTEM_ONE_THRESHOLDS.intentMinProbability;
 	if (decision.intentProbability < minProbability) return { route: 'chat', reason: 'low_probability' };
 	if (ADMIN_ONLY_INTENTS.has(intent) && !ctx.isAdmin) return { route: 'chat', reason: 'admin_only' };
+	if (ctx.hasAttachment && ATTACHMENT_BLOCKED_INTENTS.has(intent)) return { route: 'chat', reason: 'attachment_present' };
 	if (intent === 'web_search' && !ctx.perplexityConfigured) return { route: 'chat', reason: 'perplexity_not_configured' };
 	if (intent === 'extract_from_attachment' && !ctx.hasAttachment) return { route: 'chat', reason: 'no_attachment' };
 	return { route: intent, reason: `intent_${intent}` };

@@ -103,9 +103,15 @@ Configuração (variáveis opcionais, não declaradas no `wrangler.jsonc`):
 ### Lembretes
 
 Crie com `lembrete: <texto>` ou em linguagem natural; liste com `/lembretes` (cada item tem um botão de cancelar) e cancele com `/cancelarlembrete <id>`. São no máximo
-20 pendentes por usuário, e lembretes recorrentes não são suportados. O `wrangler.jsonc` declara um cron trigger (`* * * * *`): a cada minuto o handler
-`scheduled` envia os lembretes vencidos (a entrega pode atrasar até cerca de 2 minutos), tenta de novo até 3 vezes e descarta o lembrete se o bot foi bloqueado.
-Lembretes só funcionam no Cloudflare Workers.
+20 pendentes por usuário e 5000 no total para usuários não admin (admins de `ADMIN_USER_IDS` não contam para o limite global); a resposta de limite diz qual foi
+atingido. Lembretes recorrentes não são suportados e `/lembretes` lista apenas os lembretes criados no chat em que o comando é usado.
+
+Os lembretes ficam em um Durable Object com SQLite (`ReminderScheduler`, instância única `global`, binding `REMINDER_SCHEDULER` e migração `v1` no `wrangler.jsonc`).
+Criar, listar e cancelar são operações atômicas dentro do objeto, então não há perda de atualizações. A entrega é "pelo menos uma vez": um cancelamento que chega durante o envio
+não o interrompe e, raramente, uma reinicialização do objeto logo após o envio pode repeti-lo. O alarme do objeto
+dispara no horário exato do próximo lembrete (sem cron) e se rearma para o seguinte. A entrega faz no máximo 3 tentativas no total (a primeira mais 2 repetições, com
+espera crescente entre elas); o lembrete é descartado ao falhar a 3ª vez ou imediatamente se o bot foi bloqueado (403). Erros 401/404 (token inválido) e `BOT_TOKEN`
+ausente não consomem tentativas: o erro é registrado e o envio é repetido depois. Lembretes só funcionam no Cloudflare Workers.
 
 ## Uso Local
 

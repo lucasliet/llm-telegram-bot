@@ -17,6 +17,9 @@ import { getSystemPrompt, type StreamReplyResponse } from '@/util/ChatConfigUtil
 import { type AgentLoopConfig, AgentLoopExecutor, DEFAULT_AGENT_CONFIG } from './agent/index.ts';
 import { ChatCompletionsStreamProcessor, ResponsesAPIStreamProcessor } from './stream/index.ts';
 
+const PREFETCH_OPEN_TAG = '<dados_nao_confiaveis origem="ferramentas">';
+const PREFETCH_CLOSE_TAG = '</dados_nao_confiaveis>';
+
 const { imageModel, gptModel, sttModel } = openAIModels;
 
 export default class OpenAiService {
@@ -50,7 +53,7 @@ export default class OpenAiService {
 		const geminiHistory = await getChatHistory(userKey);
 
 		const requestPrompt = quote ? `quote: "${quote}"\n\n${prompt}` : prompt;
-		const factsPrompt = await loadUserFactsPrompt(userKey);
+		const extraContext = await this.buildExtraContext(userKey, getSystemOneContext());
 
 		const urls = usePhotoBase64 ? await getImageBase64String(photosUrl) : await Promise.all(photosUrl);
 
@@ -59,7 +62,7 @@ export default class OpenAiService {
 			messages: [
 				{
 					role: 'system',
-					content: getSystemPrompt('OpenAI', this.model, this.maxTokens, factsPrompt),
+					content: getSystemPrompt('OpenAI', this.model, this.maxTokens, extraContext),
 				},
 				...geminiHistory,
 				{
@@ -115,7 +118,7 @@ export default class OpenAiService {
 
 		const prefetched = await this.buildPrefetchMessage(s1, attachTools, prompt);
 		if (prefetched) {
-			messages.splice(1, 0, { role: 'system', content: prefetched });
+			messages.splice(messages.length - 1, 0, { role: 'user', content: prefetched });
 		}
 
 		const reader = await this.executeAgentLoopForChatCompletions(messages, requestPrompt, attachTools);
@@ -158,7 +161,7 @@ export default class OpenAiService {
 
 		const prefetched = await this.buildPrefetchMessage(s1, attachTools, prompt);
 		if (prefetched) {
-			input.splice(1, 0, { role: 'system', content: prefetched });
+			input.splice(input.length - 1, 0, { role: 'user', content: prefetched });
 		}
 
 		const reader = await this.executeAgentLoopForResponsesAPI(input, requestPrompt, attachTools);
@@ -207,11 +210,12 @@ export default class OpenAiService {
 	}
 
 	/**
-	 * Runs the tool chosen by triage before the first LLM call and formats its (filtered) result as a system message.
+	 * Runs the tool chosen by triage before the first LLM call and formats its (filtered) result as a delimited, untrusted user-role data message.
+	 * Results flagged as prompt injection keep only the warning; the raw content is dropped.
 	 * @param s1 - System One request context, if any.
 	 * @param attachTools - Whether tools are attached to this request.
 	 * @param prompt - The user's prompt without the quote.
-	 * @returns The system message text, or '' when nothing was prefetched.
+	 * @returns The data message text, or '' when nothing was prefetched.
 	 */
 	private async buildPrefetchMessage(s1: SystemOneRequestContext | undefined, attachTools: boolean, prompt: string): Promise<string> {
 		const hint = attachTools ? selectPrefetchTool(s1?.decision) : null;
@@ -228,10 +232,13 @@ export default class OpenAiService {
 					resultText: JSON.stringify(entry.result) ?? '',
 					overContextBudget: false,
 				});
-				return outcome.kind === 'unchanged' ? entry : { ...entry, result: outcome.result };
+				if (outcome.kind === 'unchanged') return entry;
+				if (outcome.kind === 'flagged') return { ...entry, result: { _system_one: 'flagged', _warning: outcome.result._warning } };
+				return { ...entry, result: outcome.result };
 			}),
 		);
-		return formatPrefetchedResults(filtered);
+		const formatted = formatPrefetchedResults(filtered);
+		return formatted ? `${PREFETCH_OPEN_TAG}\n${formatted.replace(/<\/(dados_nao_confiaveis)/gi, '<\\/$1')}\n${PREFETCH_CLOSE_TAG}` : '';
 	}
 
 	/**

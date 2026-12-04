@@ -1,7 +1,6 @@
 import { type Context, InlineKeyboard } from 'grammy';
-import { isSystemOneFeatureEnabled } from '@/config/systemOne.ts';
-import { listUserReminders } from '@/repository/ReminderRepository.ts';
-import { cancelReminder, createReminder } from '@/service/ReminderService.ts';
+import { isSystemOneFeatureEnabled, SYSTEM_ONE_LIMITS } from '@/config/systemOne.ts';
+import { cancelReminder, createReminder, hasReminderScheduler, listReminders } from '@/service/ReminderService.ts';
 import { hasSystemOneBinding } from '@/service/systemone/SystemOneClient.ts';
 import { formatReminderWhen } from '@/util/TimeZoneUtils.ts';
 
@@ -68,7 +67,11 @@ export async function handleReminderRequest(ctx: Context, text: string, options:
 			await ctx.reply(UNPARSED_TEXT);
 			return true;
 		case 'limit':
-			await ctx.reply('Você já tem 20 lembretes pendentes. Cancele algum com /lembretes.');
+			await ctx.reply(
+				result.scope === 'user'
+					? `Você já tem ${SYSTEM_ONE_LIMITS.remindersPerUser} lembretes pendentes (limite por usuário). Cancele algum com /lembretes.`
+					: 'O limite global de lembretes do bot foi atingido. Tente novamente mais tarde.',
+			);
 			return true;
 		case 'error':
 			await ctx.reply(STORAGE_ERROR_TEXT);
@@ -85,18 +88,18 @@ export async function handleReminderRequest(ctx: Context, text: string, options:
 }
 
 /**
- * Lists the user's pending reminders with one cancel button each.
+ * Lists the user's pending reminders created for the current chat, with one cancel button each.
  *
  * @param ctx - Grammy context.
  */
 export async function handleListReminders(ctx: Context): Promise<void> {
 	const userId = ctx.from?.id;
 	if (!userId) return;
-	if (!hasSystemOneBinding() || !isSystemOneFeatureEnabled('reminders')) {
+	if (!hasReminderScheduler() || !hasSystemOneBinding() || !isSystemOneFeatureEnabled('reminders')) {
 		await ctx.reply(UNAVAILABLE_TEXT);
 		return;
 	}
-	const reminders = await listUserReminders(userId);
+	const reminders = await listReminders(userId, ctx.chat?.id ?? userId);
 	if (reminders.length === 0) {
 		await ctx.reply('Você não tem lembretes pendentes.');
 		return;

@@ -2,6 +2,8 @@ import process from 'node:process';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { setSystemOneBinding } from '@/service/systemone/SystemOneClient.ts';
 import {
+	clairicChunkBudgetChars,
+	clefToolResultBudgetChars,
 	extractRelevantSnippets,
 	filterToolResult,
 	GUARDED_TOOLS,
@@ -121,15 +123,16 @@ test('non guarded tools only ask relevance', async () => {
 	expect(Object.keys(body.questions)).toEqual(['relevant']);
 });
 
-test('uses the full clef model above 60k chars and caps the state at 200k', async () => {
+test('uses the full clef model above the clef-flash budget and caps the state at the token budget (2.5 chars per token minus overhead)', async () => {
 	const fake = install({ relevant: 0.9, injection: 0.1 });
-	await filterToolResult(input({ resultText: 'a'.repeat(60_001) }));
+	await filterToolResult(input({ resultText: 'a'.repeat(53_541) }));
 	expect(clefCalls(fake)[0][0]).toBe('@cf/cloudflare/clef');
-	await filterToolResult(input({ resultText: 'a'.repeat(60_000) }));
+	await filterToolResult(input({ resultText: 'a'.repeat(53_540) }));
 	expect(clefCalls(fake)[1][0]).toBe('@cf/cloudflare/clef-flash');
 	await filterToolResult(input({ resultText: 'a'.repeat(250_000) }));
 	const state = (clefCalls(fake)[2][1] as Record<string, any>).state;
-	expect(state.tool_result).toHaveLength(200_000);
+	expect(state.tool_result).toHaveLength(clefToolResultBudgetChars('@cf/cloudflare/clef'));
+	expect(state.tool_result.length).toBeLessThanOrEqual(65_536 * 3);
 });
 
 test('Clef unavailable or failing yields unchanged', async () => {
@@ -340,10 +343,10 @@ test('uses a larger Clef timeout only for states handled by the full clef model'
 	install({ relevant: 0.9, injection: 0.1 });
 	const timeouts = () => vi.mocked(globalThis.setTimeout).mock.calls.map((call) => call[1]);
 	const spy = vi.spyOn(globalThis, 'setTimeout');
-	await filterToolResult(input({ resultText: 'a'.repeat(60_001) }));
+	await filterToolResult(input({ resultText: 'a'.repeat(53_541) }));
 	expect(timeouts()).toContain(LARGE_STATE_CLEF_TIMEOUT_MS);
 	spy.mockClear();
-	await filterToolResult(input({ resultText: 'a'.repeat(60_000) }));
+	await filterToolResult(input({ resultText: 'a'.repeat(53_540) }));
 	expect(timeouts()).not.toContain(LARGE_STATE_CLEF_TIMEOUT_MS);
 });
 
@@ -357,4 +360,13 @@ test('extractRelevantSnippets stops starting chunks once the time budget is exha
 	const text = Array.from({ length: 3 }, () => 'f'.repeat(100_000)).join('');
 	expect(await extractRelevantSnippets('q', text)).toEqual(['f']);
 	expect(clairicCalls(fake)).toHaveLength(1);
+});
+
+test('the Clef budgets keep the state within the context of each model at 2.5 chars per token', () => {
+	expect(clefToolResultBudgetChars('@cf/cloudflare/clef')).toBe(155_940);
+	expect(clefToolResultBudgetChars('@cf/cloudflare/clef-flash')).toBe(53_540);
+	expect(clefToolResultBudgetChars('@cf/cloudflare/clef-flash')).toBeLessThan(24_576 * 2.5);
+	expect(clefToolResultBudgetChars('@cf/cloudflare/clef-flash')).toBeGreaterThan(50_000);
+	expect(clairicChunkBudgetChars()).toBeLessThanOrEqual(65_273 * 3);
+	expect(clairicChunkBudgetChars()).toBe(100_000);
 });

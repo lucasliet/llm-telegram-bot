@@ -26,6 +26,17 @@ export interface AttachmentAnswer {
 const MAX_ATTACHMENTS = 4;
 
 /**
+ * Counts the pages of a PDF by scanning for page objects (`/Type /Page`, not `/Type /Pages`). PDFs that hide their page tree in compressed object streams count as zero.
+ *
+ * @param bytes - PDF bytes.
+ * @returns The number of page objects found.
+ */
+export function countPdfPages(bytes: Uint8Array): number {
+	const text = new TextDecoder('latin1').decode(bytes);
+	return text.match(/\/Type\s*\/Page(?![A-Za-z])/g)?.length ?? 0;
+}
+
+/**
  * Maximum combined size, in bytes, of every image and PDF sent in a single Clairic call (8 MiB).
  */
 export const attachmentMaxTotalBytes = 8 * 1024 * 1024;
@@ -78,7 +89,7 @@ const ATTACHMENT_FIELDS: Record<string, ClairicField> = {
  * Reads the answer to a question from photos or PDFs with Clairic.
  *
  * @param input - Question and attachments.
- * @returns The accepted answer, or null when unavailable, over the limits (count, size, total bytes), an unsupported image type, not found or not confident enough.
+ * @returns The accepted answer, or null when unavailable, over the limits (count, PDF pages plus images above 4, size, total bytes), an unsupported image type, not found or not confident enough.
  */
 export async function extractFromAttachment(input: AttachmentInput): Promise<AttachmentAnswer | null> {
 	try {
@@ -86,6 +97,8 @@ export async function extractFromAttachment(input: AttachmentInput): Promise<Att
 		const pdfs = input.pdfs ?? [];
 		const total = images.length + pdfs.length;
 		if (total === 0 || total > MAX_ATTACHMENTS) return null;
+		const pages = pdfs.reduce((sum, { bytes }) => sum + countPdfPages(bytes), 0);
+		if (pages + images.length > MAX_ATTACHMENTS) return null;
 		const maxBytes = SYSTEM_ONE_LIMITS.attachmentMaxBytes;
 		const question = input.question.trim();
 		if (!question) return null;

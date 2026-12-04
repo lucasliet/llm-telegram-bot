@@ -1,6 +1,6 @@
 import process from 'node:process';
 import type { Context } from 'grammy';
-import type { Audio, Document, PhotoSize, Voice } from 'grammy/types';
+import type { Document, PhotoSize, Voice } from 'grammy/types';
 import type OpenAi from 'openai';
 import { type ModelCommand, modelCommands, WHITELISTED_MODELS } from '@/config/models.ts';
 import { hasExplicitPrefix, SYSTEM_ONE_LIMITS } from '@/config/systemOne.ts';
@@ -58,6 +58,24 @@ async function readHistoryForTriage(userKey: string): Promise<OpenAi.ChatComplet
 	}
 }
 
+const LEADING_COMMAND_PATTERN = /^\/\S*\s*/;
+
+/**
+ * Removes every explicit prefix (`gpt:`, `free:`, `lembrete:`...) and leading `/word` from a message of a user for whom those shortcuts do not run,
+ * so the triage guard sees what the default model will actually receive. It strips until none remain, so nesting cannot hide text from the guard.
+ * @param text - Message text or caption
+ * @returns The text without shortcuts
+ */
+export function stripClosedShortcuts(text: string | undefined): string | undefined {
+	if (text === undefined) return undefined;
+	let current = text.trim();
+	for (;;) {
+		const match = hasExplicitPrefix(current) ? current.match(/^[^:]*:\s*/) : current.match(LEADING_COMMAND_PATTERN);
+		if (!match || match[0].length === 0) return current;
+		current = current.slice(match[0].length);
+	}
+}
+
 /**
  * Runs the text triage, skipping the history read when routing is unavailable or the text has an explicit prefix
  * @param text - Message text or caption
@@ -84,10 +102,10 @@ async function triageText(
 /**
  * Downloads a voice message and runs the voice triage on it
  * @param ctx - Telegram context
- * @param voice - Voice or audio message
+ * @param voice - Voice note
  * @returns The voice decision, or null when the download fails, the audio is too long or large, or triage fails
  */
-async function triageVoiceMessage(ctx: Context, voice: Voice | Audio): Promise<TriageDecision | null> {
+async function triageVoiceMessage(ctx: Context, voice: Voice): Promise<TriageDecision | null> {
 	if (voice.duration > SYSTEM_ONE_LIMITS.voiceMaxSeconds || (voice.file_size ?? 0) > SYSTEM_ONE_LIMITS.voiceMaxBytes) return null;
 	const audio = await downloadVoiceBytes(ctx, voice);
 	if (!audio) return null;
@@ -113,10 +131,10 @@ async function triageVoiceMessage(ctx: Context, voice: Voice | Audio): Promise<T
 /**
  * Downloads the bytes of a Telegram voice message
  * @param ctx - Telegram context
- * @param voice - Voice or audio message
+ * @param voice - Voice note
  * @returns The audio bytes, or null when the download fails
  */
-async function downloadVoiceBytes(ctx: Context, voice: Voice | Audio): Promise<Uint8Array | null> {
+async function downloadVoiceBytes(ctx: Context, voice: Voice): Promise<Uint8Array | null> {
 	try {
 		const [url] = await Promise.all(FileUtils.getTelegramFilesUrl(ctx, [voice]));
 		return await FileUtils.downloadTelegramFile(url);
@@ -321,7 +339,7 @@ Interações Premium:
 	 * @param ctx - Telegram context
 	 */
 	async replyTextContent(ctx: Context): Promise<void> {
-		const voice = ctx.message?.voice ?? ctx.message?.audio;
+		const voice = ctx.message?.voice;
 		const voiceDecision = voice && isSystemOneAvailable('voiceTriage') ? await triageVoiceMessage(ctx, voice) : null;
 		if (isSilentVoice(voiceDecision)) {
 			await ctx.reply(SILENT_VOICE_REPLY, { reply_to_message_id: ctx.message?.message_id });
@@ -335,7 +353,8 @@ Interações Premium:
 		const resolvedModel: ModelCommand = isAllowed ? currentModel : '/free';
 		let promptText = message ?? caption;
 
-		const decision = voiceDecision ?? (await triageText(promptText, quote, { photo: !!photos, pdf: !!documents }, isAdmin, resolvedModel, userKey));
+		const triageSource = isAdmin ? promptText : stripClosedShortcuts(promptText);
+		const decision = voiceDecision ?? (await triageText(triageSource, quote, { photo: !!photos, pdf: !!documents }, isAdmin, resolvedModel, userKey));
 
 		const guard = resolvedModel === '/free' ? evaluateFreeGuard(decision) : 'allow';
 		if (guard === 'block') {

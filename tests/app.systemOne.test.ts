@@ -200,8 +200,14 @@ describe('help messages', () => {
 		expect(userHelpMessage).toContain('fotos ou PDFs');
 	});
 
+	test('the zai: prefix line keeps its original text because the prefix is not automatic', () => {
+		expect(adminHelpMessage).toContain('\\- `zai:` mensagem \\- Faz uma pergunta usando o __GLM 5\\.3 Flash__ pelo __Zai__');
+		expect(adminHelpMessage).not.toContain('GLM automático');
+	});
+
 	test('only the admin help describes the automatic /zai tier', () => {
-		expect(adminHelpMessage).toContain('GLM automático');
+		expect(adminHelpMessage).toContain('`/zai` selecionado');
+		expect(adminHelpMessage).toContain('automática conforme a complexidade');
 		expect(userHelpMessage).not.toContain('GLM');
 	});
 });

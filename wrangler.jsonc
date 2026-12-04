@@ -12,8 +12,9 @@
 		"producers": [{ "binding": "UPDATES_QUEUE", "queue": "llm-telegram-bot-updates" }],
 		"consumers": [{ "queue": "llm-telegram-bot-updates", "max_batch_size": 1, "max_batch_timeout": 0, "max_retries": 2 }]
 	},
-	// every minute the scheduled handler delivers the reminders that are due (see ReminderService.dispatchDueReminders)
-	"triggers": { "crons": ["* * * * *"] },
+	// one SQLite-backed Durable Object stores the reminders and delivers them from its alarm (see ReminderScheduler)
+	"durable_objects": { "bindings": [{ "name": "REMINDER_SCHEDULER", "class_name": "ReminderScheduler" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["ReminderScheduler"] }],
 	// SYSTEM_ONE_ENABLED (default on) and REMINDER_TIMEZONE (default America/Sao_Paulo) are optional and resolved in code; declaring them here would type them as string literals
 	"vars": {
 		"SERVER_URL": "https://llm-telegram-bot.lucasliet.workers.dev/webhook"

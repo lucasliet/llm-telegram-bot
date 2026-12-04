@@ -4,7 +4,8 @@
 
 - `src/app.ts`: grammy bot + Hono webhook app (runtime-agnostic: runs on workerd and on Node.js).
 - `src/worker.ts`: Cloudflare Workers entrypoint (production); `fetch` enqueues Telegram updates on a Cloudflare Queue and `queue` runs the bot;
-  `scheduled` (cron `* * * * *`) delivers due reminders; `wrangler.jsonc` holds the KV, Workers AI and Queue bindings, the cron trigger, vars and assets.
+  it also exports the `ReminderScheduler` Durable Object (`src/durable/ReminderScheduler.ts`), which stores reminders in SQLite and delivers them from its own alarm (no cron,
+  no `scheduled` handler); `wrangler.jsonc` holds the KV, Workers AI, Queue and `REMINDER_SCHEDULER` Durable Object bindings, the `v1` migration (`new_sqlite_classes`), vars and assets.
 - `src/main.ts`: local entrypoint (long polling on Node.js through `tsx`).
 - `scripts/`: Node.js scripts outside the worker bundle (`copilot-login`, `register-webhook`).
 - `src/`: production code
@@ -52,9 +53,10 @@
 - Rules: every System One call must fall back and never throw (the client returns `null`, features return `null`/`[]`/unchanged and the caller runs the previous code path). User text goes only in Clef/Clairic `state`, never in `instructions`. Never log message text: only sizes, scores and ids (one `[SystemOne]` line per call). Keep every threshold outside the 0.4-0.6 uncertain band.
 - New model commands that attach tools must be added to `TOOL_CAPABLE_MODEL_COMMANDS` in `src/config/systemOne.ts`.
 - Testing: inject a fake with `setSystemOneBinding(fake)` and reset it with `setSystemOneBinding(null)` in `afterEach`; never call the network. Reset `setWorkersAi` too when a test sets it.
-- KV keys: `user:<id>:user-facts` (user facts, 180 days TTL, deleted by `/clear`) and `reminders:index` (all pending reminders sorted by `dueAt`, read every minute by the cron). Existing keys `user:<id>:chat-history` and `user:<id>:current_model` are unchanged.
+- KV keys: `user:<id>:user-facts` (user facts, 180 days TTL, deleted by `/clear`). KV no longer holds reminders: they live in the `ReminderScheduler` Durable Object (SQLite table `reminders`, indexes on `due_at` and `user_id`). Existing keys `user:<id>:chat-history` and `user:<id>:current_model` are unchanged.
 - Env vars (optional, read lazily, not declared in `wrangler.jsonc`): `SYSTEM_ONE_ENABLED` (default on; `false`, `0` or `off` disables), `SYSTEM_ONE_DISABLED_FEATURES` (comma separated: `routing`, `toolGating`, `toolPrefetch`, `toolResults`, `topicReset`, `userFacts`, `complexity`, `guardrail`, `voiceTriage`, `attachments`, `reminders`) and `REMINDER_TIMEZONE` (IANA, default `America/Sao_Paulo`). `worker-configuration.d.ts` is generated and gitignored.
-- Local cron test: run `npm run dev:worker` and `curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*+*+*+*+*"`.
+- Reminders: `ReminderService` keeps the public API (`createReminder`, `cancelReminder`, `listReminders`, `formatReminderMessage`, `createTelegramReminderSender`) and delegates to the single `global` Durable Object registered with `setReminderScheduler(env.REMINDER_SCHEDULER)` in the queue handler (absent binding, e.g. long polling, means 'unavailable'). Limits: 20 pending per user, 5000 in total for non-admin users. Delivery: 403 drops, 401/404 or a missing `BOT_TOKEN` do not consume attempts (retry with backoff), anything else drops after 3 attempts in total. Delivery is at-least-once: a cancel that arrives while a send is in flight cannot stop it, and an eviction between a successful send and the row delete can resend the reminder once. The global cap lives in `SYSTEM_ONE_LIMITS.remindersTotal` (`REMINDERS_GLOBAL_CAP`).
+- Local alarm test: `npm run dev:worker` runs the Durable Object and its alarms in the local workerd, so a reminder created through the bot fires on time; tests use `runDurableObjectAlarm` from `cloudflare:test`.
 
 ## Commit & Pull Request Guidelines
 

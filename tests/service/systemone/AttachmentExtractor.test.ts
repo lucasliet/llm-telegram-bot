@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { attachmentMaxTotalBytes, extractFromAttachment, formatAttachmentAnswer } from '@/service/systemone/AttachmentExtractor.ts';
+import { attachmentMaxTotalBytes, countPdfPages, extractFromAttachment, formatAttachmentAnswer } from '@/service/systemone/AttachmentExtractor.ts';
 import { toBase64 } from '@/service/systemone/SystemOneAnswers.ts';
 import { setSystemOneBinding } from '@/service/systemone/SystemOneClient.ts';
 import type { ClairicAnswer } from '@/service/systemone/types.ts';
@@ -129,6 +129,50 @@ describe('extractFromAttachment limits', () => {
 	test('returns null when the binding fails', async () => {
 		setSystemOneBinding({ run: vi.fn().mockRejectedValue(new Error('boom')) });
 		expect(await extractFromAttachment({ question: 'q', pdfs: [{ bytes: pdf }] })).toBeNull();
+	});
+});
+
+/**
+ * Builds PDF-like bytes with the given number of page objects and a page tree.
+ */
+function fakePdf(pages: number): Uint8Array {
+	const objects = Array.from({ length: pages }, (_, i) => `${i + 3} 0 obj\n<< /Type /Page /Parent 2 0 R >>\nendobj\n`).join('');
+	return new TextEncoder().encode(`%PDF-1.4\n2 0 obj\n<< /Type /Pages /Count ${pages} >>\nendobj\n${objects}%%EOF`);
+}
+
+describe('PDF page limits', () => {
+	test('countPdfPages counts /Type /Page objects and ignores /Type /Pages and /Type /PageLabels', () => {
+		expect(countPdfPages(fakePdf(3))).toBe(3);
+		expect(countPdfPages(new TextEncoder().encode('<< /Type /Pages >> << /Type/Page >> << /Type /PageLabels >>'))).toBe(1);
+		expect(countPdfPages(pdf)).toBe(0);
+	});
+
+	test('skips extraction without calling Clairic when pages exceed 4', async () => {
+		const run = useBinding(response());
+		expect(await extractFromAttachment({ question: 'Total?', pdfs: [{ bytes: fakePdf(5) }] })).toBeNull();
+		expect(run).not.toHaveBeenCalled();
+	});
+
+	test('accepts exactly 4 pages', async () => {
+		const run = useBinding(response());
+		expect(await extractFromAttachment({ question: 'Total?', pdfs: [{ bytes: fakePdf(4) }] })).not.toBeNull();
+		expect(run).toHaveBeenCalledTimes(1);
+	});
+
+	test('counts images together with pages', async () => {
+		const run = useBinding(response());
+		expect(
+			await extractFromAttachment({
+				question: 'Total?',
+				pdfs: [{ bytes: fakePdf(3) }],
+				images: [
+					{ bytes: png, mimeType: 'image/png' },
+					{ bytes: png, mimeType: 'image/png' },
+				],
+			}),
+		).toBeNull();
+		expect(run).not.toHaveBeenCalled();
+		expect(await extractFromAttachment({ question: 'Total?', pdfs: [{ bytes: fakePdf(3) }], images: [{ bytes: png, mimeType: 'image/png' }] })).not.toBeNull();
 	});
 });
 

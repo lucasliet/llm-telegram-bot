@@ -24,11 +24,11 @@ Application bootstrap, startup scripts, and webhook configuration for the Hono H
 **Key Files:**
 
 - `src/worker.ts` - Cloudflare Workers entrypoint (production): `fetch` serves the Hono webhook app, which only enqueues each Telegram update on a Cloudflare
-  Queue; `queue` consumes the updates, registers the KV, Workers AI and System One bindings and runs the bot; `scheduled` (cron every minute) delivers due reminders
+  Queue; `queue` consumes the updates, registers the KV, Workers AI, System One and `REMINDER_SCHEDULER` bindings and runs the bot; it also exports the `ReminderScheduler` Durable Object
 - `src/app.ts` - Runtime-agnostic setup: `createBot` registers every Grammy command and handler, `createWebhookApp` builds the Hono app
 - `src/main.ts` - Local entrypoint: runs the bot in long polling on Node.js (no HTTP server)
 - `scripts/` - Node.js scripts: `copilot-login.ts` (Copilot device flow) and `register-webhook.ts`
-- `wrangler.jsonc` - Worker configuration: KV, Workers AI and Queue bindings, cron trigger, vars, static assets
+- `wrangler.jsonc` - Worker configuration: KV, Workers AI, Queue and Durable Object (`REMINDER_SCHEDULER`, migration `v1`) bindings, vars, static assets
 - `package.json` - npm scripts (`dev`, `dev:worker`, `deploy`, `test`, `test:coverage`, `lint`, `typecheck`, `verify`)
 
 ### 2. Handler Layer
@@ -92,7 +92,7 @@ Clef (decision) and Clairic (extraction) models called through the Workers AI bi
 - `src/service/systemone/ToolPrefetch.ts` and `ToolResultFilter.ts` - tool prefetch, result filtering and injection guard (used by `OpenAIService` and `AgentLoopExecutor`)
 - `src/service/systemone/UserFactsService.ts` - user facts memory (`user:<id>:user-facts`)
 - `src/service/systemone/SystemOneContext.ts` - `AsyncLocalStorage` carrying the triage decision to the model services
-- `src/service/ReminderService.ts`, `src/repository/ReminderRepository.ts`, `src/handlers/ReminderHandler.ts` - reminders (`reminders:index`), `/lembretes`, `/cancelarlembrete`
+- `src/service/ReminderService.ts`, `src/durable/ReminderScheduler.ts`, `src/handlers/ReminderHandler.ts` - reminders (SQLite Durable Object with an alarm), `/lembretes`, `/cancelarlembrete`
 - `src/service/DocumentService.ts` - PDF to markdown for the regular model path
 
 ---
@@ -129,15 +129,13 @@ update -> queue consumer (setWorkersAi + setSystemOneBinding) -> grammY
                       set_reminder | extract_from_attachment (all), or chat
     chat -> runWithSystemOneContext -> model handler -> OpenAiService
             (facts prompt, topic reset, tool gating, prefetch, AgentLoopExecutor result filter)
-cron * * * * * -> worker.scheduled -> dispatchDueReminders
+ReminderScheduler alarm (exact due time) -> send due reminders -> re-arm for the next one
 ```
 
 Environment variables: `SYSTEM_ONE_ENABLED` (default on), `SYSTEM_ONE_DISABLED_FEATURES` (comma separated feature names, see `src/config/systemOne.ts`) and
-`REMINDER_TIMEZONE` (default `America/Sao_Paulo`). To test the cron locally, run `npm run dev:worker` and, in another terminal:
-
-```bash
-curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*+*+*+*+*"
-```
+`REMINDER_TIMEZONE` (default `America/Sao_Paulo`). There is no cron: reminders live in the `ReminderScheduler` Durable Object (SQLite), one `global` instance, and its alarm fires at the exact due time and re-arms for
+the next reminder. To test reminders locally, run `npm run dev:worker`: wrangler runs the Durable Object and its alarms in the local workerd, so a short reminder
+created through the bot is delivered on time (the local state is under `.wrangler/state`). Automated tests use `runDurableObjectAlarm` from `cloudflare:test`.
 
 ### Agent Loop Pattern
 
