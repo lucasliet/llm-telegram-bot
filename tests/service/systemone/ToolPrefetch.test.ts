@@ -50,7 +50,17 @@ describe('isYoutubeUrl', () => {
 		expect(isYoutubeUrl('https://youtu.be/abcdefghijk')).toBe(true);
 		expect(isYoutubeUrl('https://m.youtube.com/watch?v=abcdefghijk')).toBe(true);
 	});
+	test('follows what the transcript_yt id regex can extract', () => {
+		expect(isYoutubeUrl('https://youtube.com/embed/abcdefghijk')).toBe(true);
+		expect(isYoutubeUrl('https://www.youtube.com/live/abcdefghijk')).toBe(true);
+		expect(isYoutubeUrl('https://m.youtube.com/shorts/abcdefghijk')).toBe(false);
+		expect(isYoutubeUrl('https://www.youtube.com/shorts/abcdefghijk')).toBe(false);
+		expect(isYoutubeUrl('https://www.youtube.com/')).toBe(false);
+		expect(isYoutubeUrl('https://www.youtube.com/watch?v=short')).toBe(false);
+		expect(isYoutubeUrl('https://youtu.be/')).toBe(false);
+	});
 	test('rejects other hosts, lookalikes and invalid URLs', () => {
+		expect(isYoutubeUrl('https://example.com/?u=youtube.com/watch?v=abcdefghijk')).toBe(false);
 		expect(isYoutubeUrl('https://example.com/youtube.com')).toBe(false);
 		expect(isYoutubeUrl('https://notyoutube.com/x')).toBe(false);
 		expect(isYoutubeUrl('not a url')).toBe(false);

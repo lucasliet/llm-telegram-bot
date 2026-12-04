@@ -246,6 +246,22 @@ function contentToText(content: unknown): string {
 }
 
 /**
+ * Keeps only user and assistant entries that carry non-empty text.
+ *
+ * @param history - Chat history.
+ * @returns The usable entries with their extracted text.
+ */
+function usableHistory(history: OpenAi.ChatCompletionMessageParam[]): { role: 'user' | 'assistant'; text: string }[] {
+	const entries: { role: 'user' | 'assistant'; text: string }[] = [];
+	for (const entry of history) {
+		if (entry.role !== 'user' && entry.role !== 'assistant') continue;
+		const text = contentToText(entry.content);
+		if (text.trim()) entries.push({ role: entry.role, text });
+	}
+	return entries;
+}
+
+/**
  * Shared builder of the triage request for text and voice messages.
  *
  * @param params - Normalized parameters.
@@ -259,7 +275,8 @@ function buildRequest(params: {
 	currentModel: ModelCommand;
 	now: Date;
 }): ClefRequestInput<ClefQuestions> {
-	const { attachments, currentModel, history } = params;
+	const { attachments, currentModel } = params;
+	const history = usableHistory(params.history);
 	const voice = attachments.voice;
 	const questions: ClefQuestions = { intent: buildIntentQuestion(voice, !voice && (attachments.photo || attachments.pdf)) };
 	const toolCapable = TOOL_CAPABLE_MODEL_COMMANDS.includes(currentModel);
@@ -283,7 +300,7 @@ function buildRequest(params: {
 	if (askTopic) {
 		state.recent_history = history.slice(-SYSTEM_ONE_LIMITS.triageHistoryEntries).map((entry) => ({
 			role: entry.role,
-			content: trimForState(contentToText(entry.content), SYSTEM_ONE_LIMITS.triageHistoryEntryChars),
+			content: trimForState(entry.text, SYSTEM_ONE_LIMITS.triageHistoryEntryChars),
 		}));
 	}
 	return { state, questions };
@@ -369,42 +386,50 @@ export function interpretTriageAnswers(output: ClefOutput<ClefQuestions>, source
  * @returns The decision, or null when unavailable, the text is empty, an explicit prefix or command is used, or the call fails.
  */
 export async function triageMessage(input: TriageInput): Promise<TriageDecision | null> {
-	if (!isSystemOneAvailable('routing')) return null;
-	const text = input.text.trim();
-	if (!text || text.startsWith('/') || hasExplicitPrefix(text)) return null;
-	const startedAt = Date.now();
-	const output = await runClef('routing', SYSTEM_ONE_MODELS.clefFlash, buildTriageRequest({ ...input, text }), SYSTEM_ONE_TIMEOUTS_MS.clef);
-	if (!output) return null;
-	return interpretTriageAnswers(output, 'text', Date.now() - startedAt);
+	try {
+		if (!isSystemOneAvailable('routing')) return null;
+		const text = input.text.trim();
+		if (!text || text.startsWith('/') || hasExplicitPrefix(text)) return null;
+		const startedAt = Date.now();
+		const output = await runClef('routing', SYSTEM_ONE_MODELS.clefFlash, buildTriageRequest({ ...input, text }), SYSTEM_ONE_TIMEOUTS_MS.clef);
+		if (!output) return null;
+		return interpretTriageAnswers(output, 'text', Date.now() - startedAt);
+	} catch {
+		return null;
+	}
 }
 
 /**
- * Runs the voice triage on clef-omni with the audio attached. After three consecutive failures with `audio/ogg` the voice triage stays off for the isolate lifetime.
+ * Runs the voice triage on clef-omni with the audio attached. After three consecutive `error` failures (not timeouts or invalid responses) with `audio/ogg` the voice triage stays off for the isolate lifetime.
  *
  * @param input - Voice triage input.
  * @returns The decision, or null when unavailable, too long or big, the circuit breaker is open, or the call fails.
  */
 export async function triageVoice(input: VoiceTriageInput): Promise<TriageDecision | null> {
-	if (!isSystemOneAvailable('voiceTriage')) return null;
-	if (input.audio.byteLength === 0) return null;
-	if (input.durationSeconds > SYSTEM_ONE_LIMITS.voiceMaxSeconds) return null;
-	if ((input.fileSize ?? input.audio.byteLength) > SYSTEM_ONE_LIMITS.voiceMaxBytes) return null;
-	const contentType = input.mimeType.trim() || DEFAULT_AUDIO_MIME;
-	const ogg = isOggMime(contentType);
-	if (ogg && consecutiveOggFailures >= OGG_FAILURE_LIMIT) return null;
+	try {
+		if (!isSystemOneAvailable('voiceTriage')) return null;
+		if (input.audio.byteLength === 0) return null;
+		if (!Number.isFinite(input.durationSeconds) || input.durationSeconds > SYSTEM_ONE_LIMITS.voiceMaxSeconds) return null;
+		if (Math.max(input.fileSize ?? 0, input.audio.byteLength) > SYSTEM_ONE_LIMITS.voiceMaxBytes) return null;
+		const contentType = input.mimeType.trim() || DEFAULT_AUDIO_MIME;
+		const ogg = isOggMime(contentType);
+		if (ogg && consecutiveOggFailures >= OGG_FAILURE_LIMIT) return null;
 
-	const startedAt = Date.now();
-	const request = buildVoiceTriageRequest(input);
-	const output = await runClef(
-		'voiceTriage',
-		SYSTEM_ONE_MODELS.clefOmni,
-		{ ...request, audio: [{ content_type: contentType, base64: toBase64(input.audio) }] },
-		SYSTEM_ONE_TIMEOUTS_MS.clefOmni,
-	);
-	if (!output) {
-		if (ogg) consecutiveOggFailures++;
+		const startedAt = Date.now();
+		const request = buildVoiceTriageRequest(input);
+		const output = await runClef(
+			'voiceTriage',
+			SYSTEM_ONE_MODELS.clefOmni,
+			{ ...request, audio: [{ content_type: contentType, base64: toBase64(input.audio) }] },
+			SYSTEM_ONE_TIMEOUTS_MS.clefOmni,
+			(reason) => {
+				if (ogg && reason === 'error') consecutiveOggFailures++;
+			},
+		);
+		if (!output) return null;
+		if (ogg) consecutiveOggFailures = 0;
+		return interpretTriageAnswers(output, 'voice', Date.now() - startedAt);
+	} catch {
 		return null;
 	}
-	if (ogg) consecutiveOggFailures = 0;
-	return interpretTriageAnswers(output, 'voice', Date.now() - startedAt);
 }

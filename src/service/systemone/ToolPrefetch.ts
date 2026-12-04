@@ -10,6 +10,7 @@ const MAX_URL_LENGTH = 2048;
 const CALCULATOR_PATTERN = /^[\d+\-*/().\s]+$/;
 const TRAILING_PUNCTUATION = /[.,;:!?)\]}]+$/;
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be', 'www.youtu.be']);
+const TRANSCRIPT_VIDEO_PATTERN = /(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|live\/)|youtu\.be\/)([\w-]{11})/;
 const SEARCH_RESULTS = 5;
 const RESULT_CHARS = 8000;
 
@@ -40,14 +41,14 @@ export function findFirstUrl(text: string): string | null {
 }
 
 /**
- * Tells whether a URL points to YouTube.
+ * Tells whether a URL points to YouTube and has a video id the transcript_yt tool can extract (watch?v=, embed/, v/, live/ or youtu.be/).
  *
  * @param url - URL to check.
- * @returns True for youtube.com and youtu.be hosts.
+ * @returns True for youtube.com and youtu.be hosts whose URL the tool can handle.
  */
 export function isYoutubeUrl(url: string): boolean {
 	try {
-		return YOUTUBE_HOSTS.has(new URL(url).hostname.toLowerCase());
+		return YOUTUBE_HOSTS.has(new URL(url).hostname.toLowerCase()) && TRANSCRIPT_VIDEO_PATTERN.test(url);
 	} catch {
 		return false;
 	}

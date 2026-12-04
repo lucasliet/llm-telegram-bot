@@ -162,13 +162,14 @@ describe('buildTriageRequest question matrix', () => {
 		expect(first.content.endsWith('…')).toBe(true);
 	});
 
-	test('history content that is neither string nor parts becomes empty text', () => {
+	test('history content that is neither string nor parts is dropped and no longer counts toward topic_change', () => {
 		const odd = [
 			{ role: 'user', content: null },
 			{ role: 'assistant', content: [null, { type: 'refusal' }] },
 		] as unknown as OpenAi.ChatCompletionMessageParam[];
-		const recent = (buildTriageRequest(textInput({ history: odd })).state as { recent_history: { content: string }[] }).recent_history;
-		expect(recent.map((entry) => entry.content)).toEqual(['', '']);
+		const request = buildTriageRequest(textInput({ history: odd }));
+		expect(Object.keys(request.questions)).not.toContain('topic_change');
+		expect((request.state as Record<string, unknown>).recent_history).toBeUndefined();
 	});
 
 	test('recent_history is omitted from the state when topic_change is not asked', () => {
@@ -217,6 +218,41 @@ describe('buildTriageRequest state', () => {
 	test('trims the quote to 500 chars', () => {
 		const state = buildTriageRequest(textInput({ quote: 'q'.repeat(700) })).state as Record<string, string>;
 		expect(state.quoted_message.length).toBe(SYSTEM_ONE_LIMITS.triageQuoteChars);
+	});
+});
+
+describe('buildTriageRequest recent_history filtering', () => {
+	test('keeps only non-empty user/assistant text entries and counts them for topic_change', () => {
+		const noisy: OpenAi.ChatCompletionMessageParam[] = [
+			{ role: 'system', content: 'regras' },
+			{ role: 'user', content: 'pergunta' },
+			{ role: 'assistant', content: '   ' },
+			{ role: 'user', content: [{ type: 'text', text: 'parte' }] },
+			{ role: 'assistant', content: null },
+		];
+		const request = buildTriageRequest(textInput({ history: noisy, currentModel: '/gpt' }));
+		expect(Object.keys(request.questions)).toContain('topic_change');
+		expect((request.state as Record<string, unknown>).recent_history).toEqual([
+			{ role: 'user', content: 'pergunta' },
+			{ role: 'user', content: 'parte' },
+		]);
+		const few: OpenAi.ChatCompletionMessageParam[] = [
+			{ role: 'system', content: 'a' },
+			{ role: 'user', content: 'b' },
+			{ role: 'assistant', content: '' },
+		];
+		expect(Object.keys(buildTriageRequest(textInput({ history: few, currentModel: '/gpt' })).questions)).not.toContain('topic_change');
+	});
+
+	test('slices the last entries after filtering', () => {
+		const many: OpenAi.ChatCompletionMessageParam[] = Array.from({ length: SYSTEM_ONE_LIMITS.triageHistoryEntries + 3 }, (_, i) => ({
+			role: i % 2 ? 'assistant' : 'user',
+			content: `m${i}`,
+		}));
+		many.push({ role: 'system', content: 'ignorado' });
+		const recent = (buildTriageRequest(textInput({ history: many })).state as Record<string, { content: string }[]>).recent_history;
+		expect(recent).toHaveLength(SYSTEM_ONE_LIMITS.triageHistoryEntries);
+		expect(recent.at(-1)?.content).toBe(`m${SYSTEM_ONE_LIMITS.triageHistoryEntries + 2}`);
 	});
 });
 
@@ -372,6 +408,14 @@ describe('triageMessage', () => {
 	});
 });
 
+describe('triage never throws', () => {
+	test('triageMessage and triageVoice return null for inputs that throw', async () => {
+		installBinding();
+		expect(await triageMessage(null as never)).toBeNull();
+		expect(await triageVoice(null as never)).toBeNull();
+	});
+});
+
 describe('triageVoice', () => {
 	test('returns null without a binding or with the feature disabled', async () => {
 		expect(await triageVoice(voiceInput())).toBeNull();
@@ -409,6 +453,22 @@ describe('triageVoice', () => {
 		expect(await triageVoice(voiceInput({ fileSize: SYSTEM_ONE_LIMITS.voiceMaxBytes + 1 }))).toBeNull();
 		expect(run).not.toHaveBeenCalled();
 		expect(await triageVoice(voiceInput({ durationSeconds: 300, fileSize: SYSTEM_ONE_LIMITS.voiceMaxBytes }))).not.toBeNull();
+		expect(run).toHaveBeenCalledTimes(1);
+	});
+
+	test('treats non-finite durations as over the limit and uses the larger of fileSize and audio length', async () => {
+		const run = installBinding();
+		expect(await triageVoice(voiceInput({ durationSeconds: Number.NaN }))).toBeNull();
+		expect(await triageVoice(voiceInput({ durationSeconds: Number.POSITIVE_INFINITY }))).toBeNull();
+		expect(await triageVoice(voiceInput({ fileSize: 1, audio: new Uint8Array(SYSTEM_ONE_LIMITS.voiceMaxBytes + 1) }))).toBeNull();
+		expect(run).not.toHaveBeenCalled();
+	});
+
+	test('timeouts, invalid responses and unavailable do not count toward the circuit breaker', async () => {
+		setSystemOneBinding({ run: vi.fn().mockResolvedValue({ answers: {} }) });
+		for (let i = 0; i < 4; i++) expect(await triageVoice(voiceInput())).toBeNull();
+		const run = installBinding();
+		await triageVoice(voiceInput());
 		expect(run).toHaveBeenCalledTimes(1);
 	});
 

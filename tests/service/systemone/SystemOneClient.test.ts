@@ -338,3 +338,44 @@ test('runClairic never throws, even for a null input', async () => {
 	install(async () => validClairicResponse);
 	await expect(runClairic('routing', SYSTEM_ONE_MODELS.clairic, null as never)).resolves.toBeNull();
 });
+
+test('onFailure receives the reason once for every null outcome of runClef and runClairic', async () => {
+	const onFailure = vi.fn();
+	await runClef('routing', SYSTEM_ONE_MODELS.clefFlash, { state: 'x', questions }, undefined, onFailure);
+	expect(onFailure).toHaveBeenLastCalledWith('unavailable');
+
+	install(async () => validClefResponse);
+	await runClef('routing', SYSTEM_ONE_MODELS.clefFlash, { state: 'x', questions: {} }, undefined, onFailure);
+	expect(onFailure).toHaveBeenLastCalledWith('invalid_input');
+
+	install(async () => {
+		throw new Error('boom');
+	});
+	await runClef('routing', SYSTEM_ONE_MODELS.clefFlash, { state: 'x', questions }, undefined, onFailure);
+	expect(onFailure).toHaveBeenLastCalledWith('error');
+
+	install(async () => ({ answers: {} }));
+	await runClairic('routing', SYSTEM_ONE_MODELS.clairic, { state: 's', fields }, undefined, onFailure);
+	expect(onFailure).toHaveBeenLastCalledWith('invalid_response');
+
+	install(() => new Promise(() => {}));
+	await runClairic('routing', SYSTEM_ONE_MODELS.clairic, { state: 's', fields }, 5, onFailure);
+	expect(onFailure).toHaveBeenLastCalledWith('timeout');
+
+	await runClairic('routing', SYSTEM_ONE_MODELS.clairic, null as never, undefined, onFailure);
+	expect(onFailure).toHaveBeenLastCalledWith('error');
+	expect(onFailure).toHaveBeenCalledTimes(6);
+});
+
+test('onFailure is not called on success and a throwing handler never breaks the call', async () => {
+	const onFailure = vi.fn();
+	install(async () => validClefResponse);
+	expect(await runClef('routing', SYSTEM_ONE_MODELS.clefFlash, { state: 'x', questions }, undefined, onFailure)).not.toBeNull();
+	expect(onFailure).not.toHaveBeenCalled();
+	const thrower = vi.fn(() => {
+		throw new Error('handler');
+	});
+	install(async () => ({}));
+	await expect(runClef('routing', SYSTEM_ONE_MODELS.clefFlash, { state: 'x', questions }, undefined, thrower)).resolves.toBeNull();
+	expect(thrower).toHaveBeenCalledTimes(1);
+});

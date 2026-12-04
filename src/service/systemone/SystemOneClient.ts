@@ -22,6 +22,11 @@ export interface SystemOneBinding {
  */
 export type SystemOneFailureReason = 'unavailable' | 'invalid_input' | 'error' | 'timeout' | 'invalid_response';
 
+/**
+ * Callback invoked once when a call returns null.
+ */
+export type SystemOneFailureHandler = (reason: SystemOneFailureReason) => void;
+
 const MAX_CLEF_QUESTIONS = 64;
 const MAX_MEDIA_ITEMS = 4;
 const QUESTION_ID_PATTERN = /^[A-Za-z0-9_.-]{1,100}$/;
@@ -86,6 +91,19 @@ function logCall(fields: {
 	reason?: SystemOneFailureReason;
 }): void {
 	console.log('[SystemOne]', JSON.stringify(fields));
+}
+
+/**
+ * Invokes a failure handler, swallowing anything it throws.
+ *
+ * @param onFailure - Optional handler.
+ * @param reason - Why the call returned null.
+ */
+function notifyFailure(onFailure: SystemOneFailureHandler | undefined, reason: SystemOneFailureReason): void {
+	if (!onFailure) return;
+	try {
+		onFailure(reason);
+	} catch {}
 }
 
 /**
@@ -258,16 +276,19 @@ async function execute(params: {
 	validInput: boolean;
 	timeoutMs: number;
 	validate: (raw: unknown) => boolean;
+	onFailure?: SystemOneFailureHandler;
 }): Promise<unknown | null> {
 	const { feature, modelId, selector } = params;
 	const binding = activeBinding;
 	if (!binding || !isSystemOneFeatureEnabled(feature)) {
 		logUnavailable(feature, selector);
+		notifyFailure(params.onFailure, 'unavailable');
 		return null;
 	}
 	const started = Date.now();
 	const fail = (reason: SystemOneFailureReason): null => {
 		logCall({ feature, model: selector, ok: false, ms: Date.now() - started, reason });
+		notifyFailure(params.onFailure, reason);
 		return null;
 	};
 	if (!params.validInput) return fail('invalid_input');
@@ -299,6 +320,7 @@ async function execute(params: {
  * @param model - Clef model id.
  * @param input - State, questions and optional media.
  * @param timeoutMs - Timeout; defaults to the model's entry in SYSTEM_ONE_TIMEOUTS_MS.
+ * @param onFailure - Optional callback invoked once with the reason when the call returns null.
  * @returns The validated output, or null.
  */
 export async function runClef<Q extends ClefQuestions>(
@@ -306,6 +328,7 @@ export async function runClef<Q extends ClefQuestions>(
 	model: ClefModelId,
 	input: ClefRequestInput<Q>,
 	timeoutMs?: number,
+	onFailure?: SystemOneFailureHandler,
 ): Promise<ClefOutput<Q> | null> {
 	try {
 		const raw = await execute({
@@ -316,9 +339,11 @@ export async function runClef<Q extends ClefQuestions>(
 			validInput: isValidClefInput(model, input),
 			timeoutMs: timeoutMs ?? (model === SYSTEM_ONE_MODELS.clefOmni ? SYSTEM_ONE_TIMEOUTS_MS.clefOmni : SYSTEM_ONE_TIMEOUTS_MS.clef),
 			validate: (response) => isValidClefResponse(response, input.questions),
+			onFailure,
 		});
 		return raw as ClefOutput<Q> | null;
 	} catch {
+		notifyFailure(onFailure, 'error');
 		return null;
 	}
 }
@@ -331,6 +356,7 @@ export async function runClef<Q extends ClefQuestions>(
  * @param model - Clairic model id.
  * @param input - State, fields and optional media.
  * @param timeoutMs - Timeout; defaults to the model's entry in SYSTEM_ONE_TIMEOUTS_MS.
+ * @param onFailure - Optional callback invoked once with the reason when the call returns null.
  * @returns The validated response, or null.
  */
 export async function runClairic(
@@ -338,6 +364,7 @@ export async function runClairic(
 	model: ClairicModelId,
 	input: ClairicRequestInput,
 	timeoutMs?: number,
+	onFailure?: SystemOneFailureHandler,
 ): Promise<ClairicResponse | null> {
 	try {
 		const fieldCount = Object.keys(input.fields ?? {}).length;
@@ -349,9 +376,11 @@ export async function runClairic(
 			validInput: fieldCount > 0 && (input.images?.length ?? 0) <= MAX_MEDIA_ITEMS && (input.documents?.length ?? 0) <= MAX_MEDIA_ITEMS,
 			timeoutMs: timeoutMs ?? (model === SYSTEM_ONE_MODELS.clairicFlash ? SYSTEM_ONE_TIMEOUTS_MS.clairicFlash : SYSTEM_ONE_TIMEOUTS_MS.clairic),
 			validate: (response) => isValidClairicResponse(response, input.fields),
+			onFailure,
 		});
 		return raw as ClairicResponse | null;
 	} catch {
+		notifyFailure(onFailure, 'error');
 		return null;
 	}
 }
