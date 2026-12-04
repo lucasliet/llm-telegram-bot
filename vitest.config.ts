@@ -20,6 +20,11 @@ export default defineConfig({
 	test: {
 		include: ['tests/**/*.test.ts'],
 		setupFiles: ['tests/setup.ts'],
+		coverage: {
+			provider: 'istanbul',
+			include: ['src/**/*.ts'],
+			reporter: ['text-summary', 'json-summary', 'lcov'],
+		},
 		deps: { optimizer: { ssr: { enabled: true, include: ['node-html-parser'] } } },
 	},
 });
