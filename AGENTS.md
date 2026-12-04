@@ -3,7 +3,8 @@
 ## Project Structure & Module Organization
 
 - `src/app.ts`: grammy bot + Hono webhook app (runtime-agnostic, no Deno-only APIs).
-- `worker.ts`: Cloudflare Workers entrypoint (production); `wrangler.jsonc` holds the KV and Workers AI bindings, vars and assets.
+- `worker.ts`: Cloudflare Workers entrypoint (production); `fetch` enqueues Telegram updates on a Cloudflare Queue and `queue` runs the bot;
+  `wrangler.jsonc` holds the KV, Workers AI and Queue bindings, vars and assets.
 - `main.ts`: local entrypoint (long polling) and `copilot-login`.
 - `src/`: production code
   - `handlers/`: command and model handlers (suffix `Handler`)
@@ -11,7 +12,7 @@
   - `repository/`: persistence via `KeyValueStore` (Workers KV in production, in-memory locally/tests) (suffix `Repository`)
   - `adapter/`, `config/`, `prototype/`, `scripts/`, `util/`: support modules
 - `tests/`: mirrors `src/` with `*.test.ts`
-- `resources/`: prompts and internal docs
+- `resources/`: prompt files (not loaded by the code)
 - `deno.json`: tasks, formatting, linting, and **centralized imports** (all external dependencies must be declared here)
 - `devrun.sh`, `run_tests.sh`: local dev and test helpers
 
@@ -23,8 +24,9 @@
 - `./run_tests.sh`: full suite + coverage (**run the script directly instead of `deno task test`**).
 - `deno test -A tests/service/TelegramService.test.ts`: run a specific test.
 - `deno fmt 'src/**/*.ts' 'tests/**/*.ts' 'main.ts' 'worker.ts'`, `deno lint`: format and lint the codebase.
-- **IMPORTANTE:** NÃO rode `deno fmt` sem argumentos. O formatter do Deno reformata arquivos `.md`, `.json` e `.yml` de forma indesejada. Use sempre globs para
-  formatar apenas código-fonte TypeScript.
+- **IMPORTANTE:** NÃO rode `deno fmt` sem argumentos: o `exclude` do `deno.json` cobre `.md`, `.yml` e `.yaml` apenas fora de diretórios ocultos, então os Markdown e
+  YAML em `.github/` e `.agents/` e os arquivos JSON/JSONC continuam no escopo do formatter. Use sempre globs para formatar apenas código-fonte
+  TypeScript.
 
 ## Coding Style & Naming Conventions
 

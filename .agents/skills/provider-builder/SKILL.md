@@ -48,8 +48,8 @@ export default class MyProviderService extends OpenAiService {
 }
 ```
 
-Read env vars through `process.env` inside a function, never `Deno.env` or at module scope: production runs on Cloudflare Workers, where secrets only exist
-once a request is being handled.
+Read env vars through `process.env` inside a function, never `Deno.env` or at module scope: tests and local runs set the variables after the
+modules are imported, and `src/` must stay free of Deno-only APIs to run on Cloudflare Workers.
 
 ### 3. Handler Layer (`src/handlers/`)
 
@@ -61,8 +61,8 @@ import { createTextOnlyHandler } from './HandlerUtils.ts';
 import { myNewProviderModels } from '@/config/models.ts';
 
 const modelMap = {
-	'cmdA': myNewProviderModels.modelA,
-	'cmdB': myNewProviderModels.modelB,
+	'cmda': myNewProviderModels.modelA,
+	'cmdb': myNewProviderModels.modelB,
 };
 
 export const handleMyProvider = createTextOnlyHandler({
@@ -70,6 +70,9 @@ export const handleMyProvider = createTextOnlyHandler({
 	createService: (model) => new MyProviderService(model!),
 });
 ```
+
+`modelMap` keys must be lowercase: the handler lowercases the message prefix before the lookup, and without a matching key the service receives `undefined` and
+falls back to its default model.
 
 Export it in `src/handlers/index.ts`.
 
@@ -85,7 +88,7 @@ Add `bot.hears` for command prefixes inside `registerBotCommands`:
 
 ```typescript
 bot.hears(
-	/^(prefixA|prefixB):/gi,
+	/^(cmda|cmdb):/gi,
 	(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callMyProviderModel),
 );
 ```

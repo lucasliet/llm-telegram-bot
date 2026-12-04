@@ -6,7 +6,7 @@ Para mudar a fonte de um comando para outro provedor disponível, siga as instru
    (`handleGithubCopilot`).
 2. Verifique se o provedor de destino oferece o modelo desejado e se já existe um handler para ele em `src/handlers/`. Por exemplo, o OpenRouter
    (`handleOpenRouter`) e o OpenCode Go (`handleOpencode`) já têm handler.
-3. Aponte o comando para o handler do novo provedor nos três pontos descritos abaixo.
+3. Aponte o comando para o handler do novo provedor nos pontos descritos abaixo.
 
 ## Instruções Detalhadas
 
@@ -15,7 +15,11 @@ Os exemplos abaixo movem o comando `gpt` do GitHub Copilot para o OpenRouter.
 ### No arquivo `src/service/TelegramService.ts`:
 
 1. Localize a função `replyTextContent` e modifique o mapeamento do comando em `modelHandlers`. O prefixo passado ao handler precisa ser um que ele reconheça
-   (veja o passo do handler): `'/gpt': () => handleOpenRouter(ctx, `gpt: ${promptText ?? ''}`)`.
+   (veja o passo do handler):
+
+   ```typescript
+   '/gpt': () => handleOpenRouter(ctx, `gpt: ${promptText ?? ''}`),
+   ```
 
 ### No arquivo `src/app.ts`:
 
@@ -25,17 +29,22 @@ Os exemplos abaixo movem o comando `gpt` do GitHub Copilot para o OpenRouter.
 
 ### No handler do novo provedor (`src/handlers/OpenRouterHandler.ts`):
 
-1. Garanta que o `modelMap` do handler mapeia o prefixo `gpt` para o modelo desejado; sem essa entrada o serviço usa o modelo padrão dele.
-   (`src/handlers/GithubCopilotHandler.ts` pode ser utilizado como modelo de mapeamento a seguir)
-2. Declare o id do modelo em `src/config/models.ts`.
+1. O `OpenRouterHandler` hoje não tem `modelMap` e o `createService` dele ignora o modelo: adicione um `modelMap` com a chave `gpt` (em minúsculas, pois o
+   handler converte o prefixo antes da busca) e troque para `createService: (model) => new OpenrouterService(model)`, como em
+   `src/handlers/GithubCopilotHandler.ts`. Sem isso o comando continua respondendo com `openrouter/free`.
+2. O `OpenrouterService` desabilita ferramentas por padrão (`supportTools = false`); passe `true` como segundo argumento se o comando deve continuar usando
+   ferramentas.
+3. Declare o id do modelo em `src/config/models.ts`.
 
 ### No arquivo `src/util/ServiceFactory.ts`:
 
-1. Atualize o `case` do comando em `getServiceForCommand`, usado pelo `/compress` e pelo `fala:` para gerar texto com o modelo atual do usuário.
+1. Atualize o `case` do comando em `getServiceForCommand`, usado pelo `/compress` e pelo `fala:` para gerar texto com o modelo atual do usuário
+   (comandos sem `case` caem no modelo gratuito do OpenRouter).
 
 ### Textos para o usuário:
 
-1. Atualize a linha do comando em `src/config/KeyboardConfig.ts` (mensagem do `/help` e botões) e a tabela de provedores do `README.md`.
+1. Atualize a linha do comando em `src/config/KeyboardConfig.ts` (mensagem do `/help` e botão, se houver), a tabela de provedores do `README.md` e a
+   lista de provedores com ferramentas em `.github/TOOL_USAGE.md`.
 
 Seguindo essas instruções, você poderá alterar a fonte de um comando para outro provedor disponível no projeto. Para adicionar um provedor que ainda não existe,
 veja a skill [provider-builder](../.agents/skills/provider-builder/SKILL.md).

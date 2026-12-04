@@ -29,8 +29,8 @@ informações atualizadas. As ferramentas ficam em `src/service/ToolService.ts` 
 - Cloudflare Workers AI `src/service/openai/CloudFlareService.ts` (`deepseek:`)
 - OpenWebUI `src/service/openai/OpenWebUIService.ts` (`pgpt:`, `pgrok:`, `po3:`, `pclaude:`)
 
-Sem ferramentas: OpenRouter (`free:`, o `OpenrouterService` só as habilita quando construído com `supportTools = true`), Perplexity (`search:`,
-`reasonSearch:`) e LUA Chat (`lua:`).
+Sem ferramentas: OpenRouter (`free:`, o `OpenrouterService` só as habilita quando construído com `supportTools = true`), Perplexity (`perplexity:`,
+`search:`, `reasonSearch:`) e LUA Chat (`lua:`).
 
 ## Observações
 

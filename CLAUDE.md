@@ -34,8 +34,8 @@ deno --version
 ## Formatação
 
 - **Rode `deno fmt` apenas em arquivos TypeScript/JavaScript** (`*.ts`, `*.tsx`, `*.js`, `*.jsx`)
-- **NÃO rode `deno fmt` sem argumentos**: o `deno.json` exclui Markdown (`.md`) e YAML (`.yml`/`.yaml`), mas JSON (`.json`/`.jsonc`) e outros arquivos de
-  configuração seriam reformatados de forma indesejada
+- **NÃO rode `deno fmt` sem argumentos**: o `exclude` do `deno.json` cobre `.md`, `.yml` e `.yaml` apenas fora de diretórios ocultos, então os Markdown e
+  YAML em `.github/` e `.agents/` e os arquivos JSON/JSONC continuam no escopo do formatter
 - Para formatar apenas os arquivos de código:
   ```bash
   deno fmt 'src/**/*.ts' 'tests/**/*.ts' 'main.ts' 'worker.ts'

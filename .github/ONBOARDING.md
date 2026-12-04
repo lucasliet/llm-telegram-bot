@@ -88,7 +88,7 @@ The project uses a factory pattern for creating handlers. `HandlerUtils.ts` prov
 
 - `createVisionHandler` - For models that support image input
 - `createTextOnlyHandler` - For text-only models
-- `createHybridHandler` - For models with mixed capabilities
+- `createHybridHandler` - Text plus image generation chosen by command (currently unused)
 
 ### OpenAI-Compatible Architecture
 

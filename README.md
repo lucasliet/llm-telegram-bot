@@ -29,8 +29,8 @@ deno task deploy
   `UPDATES_QUEUE` são declarados nesse arquivo.
 - pushes na branch `main` fazem o deploy automaticamente pelo GitHub Actions, depois que os testes passam.
 
-- `SERVER_URL` já vem definido em `vars` no `wrangler.jsonc` (`https://llm-telegram-bot.lucasliet.workers.dev/webhook`); qualquer `GET` no worker reaplica o
-  webhook no Telegram.
+- `SERVER_URL` já vem definido em `vars` no `wrangler.jsonc` (`https://llm-telegram-bot.lucasliet.workers.dev/webhook`); qualquer `GET` que não seja um
+  asset estático reaplica o webhook no Telegram.
 - `static/` é publicado como static assets (ex.: `/robots.txt`).
 
 ## Provedores e Modelos Disponíveis
@@ -49,13 +49,17 @@ deno task deploy
 | DALL-E         | `gptImage:`                              | DALL-E 3                                 | -           |
 | Cloudflare     | `cloudflareImage:`                       | FLUX.2 klein 9B                          | -           |
 | LUA Chat       | `lua:`                                   | LUA Supreme (visão)                      | Nao         |
-| LUA / ElevenLabs | `fala:`                                | TTS (texto gerado pelo modelo atual)     | -           |
+| LUA / ElevenLabs | `fala:`                                | TTS (texto gerado pelo modelo atual*)    | -           |
 
-Apenas `free:` está disponível para todos os usuários; os demais comandos são restritos aos ids em `ADMIN_USER_IDS`. Além dos comandos inline, o modelo usado
+\* `fala:` e `/compress` usam o modelo selecionado quando ele é `/gemini`, `/gpt`, `/zai`, `/glm`, `/glmflash` ou `/lua`; para os demais caem no modelo
+gratuito do OpenRouter.
+
+Apenas `free:` está disponível para todos os usuários; os demais comandos são restritos aos ids em `ADMIN_USER_IDS` (para os outros usuários, qualquer prefixo
+é respondido pelo modelo gratuito). Além dos comandos inline, o modelo usado
 nas mensagens sem prefixo pode ser escolhido pelos botões do `/help` ou digitando `/gpt`, `/deepseek`, `/zai`, `/glm`, `/glmflash`, `/free`, `/opencode`,
 `/spark`, `/gemini` ou `/lua`.
 
-Outros comandos: `/currentmodel` (modelo selecionado), `/clear` (apaga o histórico), `/compress` (resume o histórico) e `/usage` (uso do GitHub Copilot,
+Outros comandos: `/start` e `/help` (ajuda e botões), `/currentmodel` (modelo selecionado), `/clear` (apaga o histórico), `/compress` (resume o histórico) e `/usage` (uso do GitHub Copilot,
 apenas admins).
 
 ## Uso Local
@@ -66,7 +70,7 @@ apenas admins).
 - `deno task dev:worker` roda o worker localmente no workerd (`wrangler dev`), com os bindings do `wrangler.jsonc`
 
 - variáveis de ambiente necessárias para execução local:
-  - `SERVER_URL` - url do webhook do servidor em produção, restaurada no Telegram quando o script local encerra, exemplo:
+  - `SERVER_URL` - (opcional, o padrão é a url de produção) url do webhook do servidor em produção, restaurada no Telegram quando o script local encerra, exemplo:
     `https://seu-servidor.com/webhook`
   - `BOT_TOKEN` - token do bot criado pelo [@BotFather](https://t.me/BotFather)
   - `ADMIN_USER_IDS` - [id do seu usuário no telegram](https://core.telegram.org/api/bots/ids#user-ids), para uso dos modelos pagos, aceito lista no formato
@@ -135,7 +139,7 @@ Os testes estão organizados na pasta `tests/` e seguem a mesma estrutura do có
 
 ### Integração Contínua
 
-Este projeto utiliza GitHub Actions para executar testes automaticamente em cada push para a branch `main` e em pull requests; em pushes na `main`, o mesmo
+Este projeto utiliza GitHub Actions para executar testes automaticamente em cada push para a branch `main` e em pull requests para ela; em pushes na `main`, o mesmo
 workflow faz o deploy no Cloudflare Workers depois que os testes passam. O workflow está configurado em `.github/workflows/tests.yml`.
 
 Para verificar o status das execuções de CI, consulte a aba "Actions" no repositório do GitHub.
