@@ -19,7 +19,8 @@ export const openRouterModels = {
 
 export const cloudflareModels = {
 	imageModel: '@cf/black-forest-labs/flux-2-klein-9b',
-	textModel: '@cf/qwen/qwen3.8-27b',
+	textModel: '@cf/google/gemma-4-26b-a4b-it',
+	qwenModel: '@cf/qwen/qwen3.8-27b',
 	sttModel: '@cf/openai/whisper-large-v3-turbo',
 };
 
@@ -48,6 +49,7 @@ export const luaModels = {
  */
 export const MODEL_COMMANDS = [
 	'/gpt',
+	'/gemma',
 	'/qwen',
 	'/zai',
 	'/glm',
