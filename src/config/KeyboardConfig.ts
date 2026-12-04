@@ -50,6 +50,12 @@ export const adminHelpMessage = `*Comandos inline*:
 \\- \`glmflash:\` mensagem \\- Faz uma pergunta usando o __GLM 5\\.3 Flash__ pelo __Zai__
 \\- \`fala:\` mensagem \\- Faz uma pergunta usando __LUA / Elevenlabs__ para TTS
 
+\\- \`lembrete:\` mensagem \\- Cria um lembrete, por exemplo "lembrete: reunião amanhã às 15h"
+\\- /lembretes \\- Lista seus lembretes pendentes
+\\- /cancelarlembrete \\- Cancela um lembrete
+\\- Roteamento automático: peça uma imagem, busca, áudio ou lembrete em linguagem natural
+\\- Com o modelo \`/zai\` selecionado, a escolha entre __GLM 5\\.3__ e __GLM 5\\.3 Flash__ é automática conforme a complexidade
+
 *Seleção de modelos de linguagem*:`;
 
 /**
@@ -57,5 +63,10 @@ export const adminHelpMessage = `*Comandos inline*:
  */
 export const userHelpMessage = `*Comandos inline*:
 \\- \`free:\` mensagem \\- Faz uma pergunta usando o modelo gratuito do *OpenRouter*
+
+\\- \`lembrete:\` mensagem \\- Cria um lembrete, por exemplo "lembrete: reunião amanhã às 15h"
+\\- /lembretes \\- Lista seus lembretes pendentes
+\\- /cancelarlembrete \\- Cancela um lembrete
+\\- Perguntas sobre fotos ou PDFs anexados são respondidas automaticamente
 
 *Seleção de modelos de linguagem*:`;

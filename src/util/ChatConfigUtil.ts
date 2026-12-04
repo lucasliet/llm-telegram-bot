@@ -15,6 +15,9 @@ export interface StreamReplyResponse {
 
 	/** Indicates if the context was compressed */
 	isCompressed?: boolean;
+
+	/** Notice shown instead of the default compression warning when the context was compressed */
+	compressionNotice?: string;
 }
 
 /**
@@ -66,10 +69,12 @@ export function mapChatToolsToResponsesTools(tools?: OpenAi.Chat.Completions.Cha
  * @param chatName - Name of the chat service
  * @param model - Model name
  * @param maxTokens - Maximum tokens for generation
+ * @param extraContext - Optional text appended after the prompt, separated by a blank line
  * @returns Modified prompt with updated values
  */
-export function getSystemPrompt(chatName: string, model: string, maxTokens: number): string {
-	return systemPrompt(chatName, model, maxTokens);
+export function getSystemPrompt(chatName: string, model: string, maxTokens: number, extraContext?: string): string {
+	const base = systemPrompt(chatName, model, maxTokens);
+	return extraContext ? `${base}\n\n${extraContext}` : base;
 }
 
 const systemPrompt = (chatName: string, model: string, maxTokens: number) => `

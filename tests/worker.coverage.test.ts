@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 const createBot = vi.fn();
 const setWorkersAi = vi.fn();
 const setKeyValueStore = vi.fn();
+const setSystemOneBinding = vi.fn();
 
 vi.mock('@/app.ts', () => ({ createBot: (...args: unknown[]) => createBot(...args), createWebhookApp: vi.fn() }));
 vi.mock('@/config/WorkersAi.ts', () => ({ setWorkersAi: (...args: unknown[]) => setWorkersAi(...args) }));
+vi.mock('@/service/systemone/SystemOneClient.ts', () => ({ setSystemOneBinding: (...args: unknown[]) => setSystemOneBinding(...args) }));
 vi.mock('@/repository/KeyValueStore.ts', () => ({
 	CloudflareKeyValueStore: class {
 		constructor(readonly kv: unknown) {}
@@ -33,6 +35,7 @@ describe('worker.ts queue consumer', () => {
 		handleUpdate.mockReset().mockResolvedValue(undefined);
 		setWorkersAi.mockReset();
 		setKeyValueStore.mockReset();
+		setSystemOneBinding.mockReset();
 		env.AI.run.mockReset();
 		env.AI.toMarkdown.mockReset();
 		error = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -71,6 +74,18 @@ describe('worker.ts queue consumer', () => {
 		const files = [{ name: 'f.pdf', blob: new Blob(['x']) }];
 		await expect(adapter.toMarkdown(files)).resolves.toEqual([{ name: 'a', data: 'b' }]);
 		expect(env.AI.toMarkdown).toHaveBeenCalledWith(files);
+	});
+
+	test('queue registers the System One binding delegating to env.AI.run with the exact model and inputs', async () => {
+		env.AI.run.mockResolvedValue({ response: 'ok' });
+
+		await worker.queue({ messages: [] } as never, env as never);
+
+		expect(setSystemOneBinding).toHaveBeenCalledOnce();
+		const binding = setSystemOneBinding.mock.calls[0][0];
+		const inputs = { messages: [{ role: 'user', content: 'oi' }] };
+		await expect(binding.run('@cf/clef/flash', inputs)).resolves.toEqual({ response: 'ok' });
+		expect(env.AI.run).toHaveBeenCalledWith('@cf/clef/flash', inputs);
 	});
 
 	test('queue acknowledges a message even when the bot fails, logging the error', async () => {

@@ -32,6 +32,20 @@ informações atualizadas. As ferramentas ficam em `src/service/ToolService.ts` 
 Sem ferramentas: OpenRouter (`free:`, o `OpenrouterService` só as habilita quando construído com `supportTools = true`), Perplexity (`perplexity:`,
 `search:`, `reasonSearch:`) e LUA Chat (`lua:`).
 
+## System One: gating, prefetch e filtro de resultados
+
+Quando o binding do Workers AI está presente (somente no worker), a camada System One (`src/service/systemone/`) atua sobre as ferramentas; sem ele, ou em qualquer
+falha, o comportamento é o descrito acima. A lista de comandos cujo serviço anexa ferramentas é `TOOL_CAPABLE_MODEL_COMMANDS` em `src/config/systemOne.ts`.
+
+- **Gating** (`toolGating`): as ferramentas só são anexadas quando a triagem (Clef) não está confiante de que são desnecessárias (`needs_tools` < 0,25).
+- **Prefetch** (`toolPrefetch`): se a triagem indica com confiança uma ferramenta simples (`web_search`, `fetch_url`, `youtube_transcript`, `calculator`,
+  `current_date`), os argumentos são extraídos (url por regex ou Clairic) e a ferramenta roda antes da primeira chamada ao modelo, cujo prompt já recebe o resultado. Se algo falhar, o modelo chama as ferramentas normalmente.
+- **Filtro de resultados** (`toolResults`) e **proteção contra prompt injection** (`guardrail`): no `AgentLoopExecutor`, resultados de `fetch`, `search_searx`, `search_tavily` e
+  `transcript_yt`, e qualquer resultado quando o contexto passa de 80% do limite, são avaliados pelo Clef (relevância e instruções dirigidas a uma IA). Resultados irrelevantes são reduzidos, os grandes viram trechos
+  relevantes extraídos pelo Clairic, e conteúdo com injeção recebe um aviso. Se o filtro falhar, vale a lógica de sempre (resumo quando estoura o contexto, senão o resultado original).
+
+Cada recurso pode ser desligado com `SYSTEM_ONE_DISABLED_FEATURES` (ou tudo com `SYSTEM_ONE_ENABLED=false`).
+
 ## Observações
 
 - O suporte é definido pelo terceiro argumento (`supportTools`) passado ao construtor do `OpenAiService`; certifique-se de que o modelo escolhido aceita

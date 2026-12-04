@@ -60,8 +60,58 @@ Apenas `free:` está disponível para todos os usuários; os demais comandos sã
 nas mensagens sem prefixo pode ser escolhido pelos botões do `/help` ou digitando `/gpt`, `/gemma`, `/qwen`, `/zai`, `/glm`, `/glmflash`, `/free`, `/opencode`,
 `/spark`, `/gemini` ou `/lua`.
 
-Outros comandos: `/start` e `/help` (ajuda e botões), `/currentmodel` (modelo selecionado), `/clear` (apaga o histórico), `/compress` (resume o histórico) e `/usage` (uso do GitHub Copilot,
-apenas admins).
+Outros comandos: `/start` e `/help` (ajuda e botões), `/currentmodel` (modelo selecionado), `/clear` (apaga o histórico e os fatos memorizados sobre o usuário, o mesmo do botão
+"Limpar Histórico"), `/compress` (resume o histórico), `/lembretes` (lista os lembretes pendentes), `/cancelarlembrete <id>` (cancela um lembrete) e `/usage` (uso do GitHub Copilot,
+apenas admins). O prefixo `lembrete:` (ou `lembrar:`) cria um lembrete, por exemplo `lembrete: reunião amanhã às 15h`.
+
+## System One (Clef e Clairic)
+
+Camada de decisão e extração que roda no Workers AI (binding `AI`) antes e durante a resposta do modelo escolhido. Os modelos da Cloudflare usados são o
+**Clef** (decisão: `clef`, `clef-flash`, `clef-omni`) e o **Clairic** (extração estruturada: `clairic`, `clairic-flash`). Ela só roda no worker: sem o binding
+(long polling local com `npm run dev` e os testes) ou com qualquer erro, timeout ou resposta inválida, cada recurso é ignorado e o bot segue com o
+comportamento de sempre. Mensagens com prefixo explícito (`gpt:`, `search:`, `lembrete:` etc.) não passam pela triagem.
+
+O que ela faz:
+
+- **Roteamento automático sem prefixo** (apenas admins): pedir uma imagem, uma busca na web ou uma resposta em áudio em linguagem natural equivale a
+  `cloudflareImage:`, `search:` (exige `PERPLEXITY_API_KEY`) e `fala:`. O trecho útil do pedido é extraído pelo Clairic; se a extração falhar, vai a mensagem inteira.
+- **Lembretes e perguntas sobre anexos** (todos os usuários): "me lembra amanhã às 15h de ligar pro dentista" cria um lembrete; perguntas sobre fotos e PDFs
+  anexados são respondidas por extração do Clairic, com fallback para o modelo de visão ou para o texto do PDF.
+- **Leitura de PDF**: PDFs (até 20 MB) são convertidos em markdown pelo Workers AI (até 30 mil caracteres) e enviados ao modelo.
+- **Ferramentas sob demanda**: as ferramentas só são anexadas à chamada quando a triagem indica que podem ser necessárias, e uma ferramenta simples (url, vídeo
+  do YouTube, cálculo, data, busca) pode ser executada antes (prefetch), poupando uma ida ao modelo.
+- **Filtro de resultados de ferramentas e proteção contra prompt injection**: resultados grandes ou de ferramentas que trazem conteúdo externo (`fetch`,
+  `search_searx`, `search_tavily`, `transcript_yt`) são reduzidos aos trechos relevantes e marcados quando contêm instruções dirigidas a uma IA.
+- **Mudança de assunto e memória de fatos**: quando o histórico precisa ser comprimido e o assunto mudou, ele é descartado em vez de resumido; a cada 8 mensagens
+  do usuário (e antes de descartar) fatos duradouros (nome, idioma, preferências, assunto atual, decisões) são salvos e injetados no prompt de sistema.
+- **`/zai` automático**: escolhe `glmflash` ou `glm` conforme a complexidade da mensagem.
+- **Guarda do `/free`**: usuários do modelo gratuito têm tentativas claras de jailbreak ou abuso grave recusadas, e jailbreaks prováveis recebem uma instrução de cautela.
+- **Triagem de voz com `clef-omni`**: mensagens de voz (até 5 min e 8 MB) são analisadas direto no áudio; voz sem fala responde um aviso e, se a análise falhar, a
+  transcrição segue para a triagem de texto.
+
+Custos aproximados (por milhão de tokens de entrada): `clef-flash` US$ 0,038 (uma chamada por mensagem), `clairic-flash` US$ 0,10 (trechos curtos) e `clairic`
+US$ 0,24 (lembretes, anexos, fatos e filtro de resultados), além de `clef` US$ 0,24 (resultados de ferramenta grandes) e `clef-omni`
+US$ 0,15 (voz); os tokens de saída não são cobrados. Cada chamada tem timeout curto (2,5 a 8 s) e registra uma linha de log com tamanhos e pontuações, nunca o texto da mensagem.
+
+Configuração (variáveis opcionais, não declaradas no `wrangler.jsonc`):
+
+- `SYSTEM_ONE_ENABLED` - `false`, `0` ou `off` desliga tudo; o padrão é ligado
+- `SYSTEM_ONE_DISABLED_FEATURES` - lista separada por vírgula para desligar recursos individualmente: `routing`, `toolGating`, `toolPrefetch`, `toolResults`,
+  `topicReset`, `userFacts`, `complexity`, `guardrail`, `voiceTriage`, `attachments`, `reminders`
+- `REMINDER_TIMEZONE` - fuso IANA para interpretar e mostrar as datas dos lembretes (padrão `America/Sao_Paulo`)
+
+### Lembretes
+
+Crie com `lembrete: <texto>` ou em linguagem natural; liste com `/lembretes` (cada item tem um botão de cancelar) e cancele com `/cancelarlembrete <id>`. São no máximo
+20 pendentes por usuário e 5000 no total para usuários não admin (admins de `ADMIN_USER_IDS` não contam para o limite global); a resposta de limite diz qual foi
+atingido. Lembretes recorrentes não são suportados e `/lembretes` lista apenas os lembretes criados no chat em que o comando é usado.
+
+Os lembretes ficam em um Durable Object com SQLite (`ReminderScheduler`, instância única `global`, binding `REMINDER_SCHEDULER` e migração `v1` no `wrangler.jsonc`).
+Criar, listar e cancelar são operações atômicas dentro do objeto, então não há perda de atualizações. A entrega é "pelo menos uma vez": um cancelamento que chega durante o envio
+não o interrompe e, raramente, uma reinicialização do objeto logo após o envio pode repeti-lo. O alarme do objeto
+dispara no horário exato do próximo lembrete (sem cron) e se rearma para o seguinte. A entrega faz no máximo 3 tentativas no total (a primeira mais 2 repetições, com
+espera crescente entre elas); o lembrete é descartado ao falhar a 3ª vez ou imediatamente se o bot foi bloqueado (403). Erros 401/404 (token inválido) e `BOT_TOKEN`
+ausente não consomem tentativas: o erro é registrado e o envio é repetido depois. Lembretes só funcionam no Cloudflare Workers.
 
 ## Uso Local
 
@@ -96,6 +146,7 @@ apenas admins).
   - `VERTEX_PROJECT_ID` - ID do projeto GCP para o Vertex AI
   - `VERTEX_LOCATION` - região do Vertex AI (padrão: `global`)
   - `OPENWEBUI_API_KEY` - api key do [OpenWebUI](https://openwebui.com/)
+  - `SYSTEM_ONE_ENABLED`, `SYSTEM_ONE_DISABLED_FEATURES` e `REMINDER_TIMEZONE` - veja a seção [System One](#system-one-clef-e-clairic)
 
 - crie um arquivo .env na raiz do projeto (há um modelo em [.env.example](./.env.example)) e configure as variaveis de ambiente nele, no formato
   `VARIAVEL=valor`

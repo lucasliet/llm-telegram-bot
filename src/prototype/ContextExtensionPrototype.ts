@@ -1,6 +1,7 @@
 import { type Api, Context } from 'grammy';
 import type { Audio, Document, Message, ParseMode, PhotoSize, Voice } from 'grammy/types';
 import { COMPRESSION_WARNING_MSG } from '@/service/ContextCompressorService.ts';
+import { isPdfDocument } from '@/service/DocumentService.ts';
 import { transcribeAudio } from '@/service/TelegramService.ts';
 import type { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
 import { toTelegramMarkdown } from '@/util/MarkdownUtils.ts';
@@ -27,6 +28,7 @@ declare module 'grammy' {
 			contextMessage?: string;
 			audio?: Voice | Audio;
 			photos?: PhotoSize[] | Document[];
+			documents?: Document[];
 			caption?: string;
 			quote?: string;
 		}>;
@@ -97,9 +99,11 @@ async function replyWithMarkdownFallback(ctx: Context, output: string): Promise<
  * Stream a response to the user with periodic updates
  */
 Context.prototype.streamReply = async function (this: Context, response: StreamReplyResponse, lastResult?: string): Promise<void> {
-	const { reader, onComplete, responseMap, isCompressed } = response;
+	const { reader, onComplete, responseMap, isCompressed, compressionNotice } = response;
 
-	if (isCompressed) {
+	if (compressionNotice) {
+		await this.replyWithQuote(compressionNotice);
+	} else if (isCompressed) {
 		await this.replyWithQuote(COMPRESSION_WARNING_MSG);
 	}
 
@@ -157,10 +161,11 @@ Context.prototype.extractContextKeys = async function (this: Context) {
 	const richContent = extractRichMessageContent(this.message?.rich_message);
 	const contextMessage = (await getTextMessage(userId, userKey, this, audio)) ?? richContent.text;
 	const photos = getReadablePhotos(this.message) ?? richContent.photos;
+	const documents = getPdfDocuments(this.message);
 	const caption = this.message?.caption;
 	const quote = this.message?.reply_to_message?.text;
 
-	return { userId, userKey, contextMessage, audio, photos, caption, quote };
+	return { userId, userKey, contextMessage, audio, photos, documents, caption, quote };
 };
 
 /**
@@ -176,6 +181,15 @@ function getReadablePhotos(message?: { photo?: PhotoSize[]; document?: Document 
 		return [message.document];
 	}
 	return undefined;
+}
+
+/**
+ * Picks the PDF document of the message, when it carries one
+ * @param message - Telegram message carrying an optional document
+ * @returns A one-item list with the PDF document, or undefined when the message has none
+ */
+function getPdfDocuments(message?: { document?: Document }): Document[] | undefined {
+	return message?.document && isPdfDocument(message.document) ? [message.document] : undefined;
 }
 
 /**
@@ -267,11 +281,21 @@ function flattenRichText(richText: unknown): string {
 }
 
 /**
- * Helper function to get text from a message, transcribing audio if needed
+ * Transcriptions already started, keyed by the audio object so a second extractContextKeys call reuses the first one
+ */
+const transcriptionMemo = new WeakMap<object, Promise<string>>();
+
+/**
+ * Helper function to get text from a message, transcribing audio at most once per audio object
  */
 function getTextMessage(userId: number, userKey: string, ctx: Context, audio?: Voice): Promise<string | undefined> {
 	if (audio) {
-		return transcribeAudio(userId, userKey, ctx, audio);
+		const cached = transcriptionMemo.get(audio);
+		if (cached) return cached;
+		const pending = transcribeAudio(userId, userKey, ctx, audio);
+		transcriptionMemo.set(audio, pending);
+		pending.catch(() => transcriptionMemo.delete(audio));
+		return pending;
 	}
 	return Promise.resolve(ctx.message?.text);
 }

@@ -93,7 +93,13 @@ bot.hears(
 );
 ```
 
-### 6. User-facing Texts
+### 6. System One tool gating
+
+If the new provider's service attaches ToolService schemas (`supportTools` is `true`), add its model command to `TOOL_CAPABLE_MODEL_COMMANDS` in `src/config/systemOne.ts`.
+Tool gating, prefetch and result filtering then apply through `OpenAiService` without extra code. Also add its prefix to `EXPLICIT_PREFIX_PATTERN` in the same file so
+messages with it skip System One triage.
+
+### 7. User-facing Texts
 
 - Add the button and help line in `src/config/KeyboardConfig.ts`.
 - Add the provider row and its env var to `README.md`.

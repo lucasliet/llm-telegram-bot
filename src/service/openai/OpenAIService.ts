@@ -3,13 +3,22 @@ import * as path from '@std/path';
 import OpenAi, { toFile } from 'openai';
 import { MODELS_USING_RESPONSES_API, openAIModels } from '@/config/models.ts';
 import { addContentToChatHistory, getChatHistory, overwriteChatHistory } from '@/repository/ChatRepository.ts';
-import { ContextCompressorService } from '@/service/ContextCompressorService.ts';
+import { ContextCompressorService, TOPIC_RESET_WARNING_MSG } from '@/service/ContextCompressorService.ts';
+import { getSystemOneContext } from '@/service/systemone/SystemOneContext.ts';
+import { formatPrefetchedResults, prefetchTool } from '@/service/systemone/ToolPrefetch.ts';
+import { filterToolResult, GUARDED_TOOLS } from '@/service/systemone/ToolResultFilter.ts';
+import { FREE_GUARD_CAUTION_PROMPT, selectPrefetchTool, shouldAttachTools, shouldResetTopic } from '@/service/systemone/TriagePolicy.ts';
+import type { SystemOneRequestContext } from '@/service/systemone/types.ts';
+import { loadUserFactsPrompt, refreshUserFacts } from '@/service/systemone/UserFactsService.ts';
 import ToolService from '@/service/ToolService.ts';
 import { getSystemPrompt, type StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
 
 // Agent Loop imports
 import { type AgentLoopConfig, AgentLoopExecutor, DEFAULT_AGENT_CONFIG } from './agent/index.ts';
 import { ChatCompletionsStreamProcessor, ResponsesAPIStreamProcessor } from './stream/index.ts';
+
+const PREFETCH_OPEN_TAG = '<dados_nao_confiaveis origem="ferramentas">';
+const PREFETCH_CLOSE_TAG = '</dados_nao_confiaveis>';
 
 const { imageModel, gptModel, sttModel } = openAIModels;
 
@@ -44,6 +53,7 @@ export default class OpenAiService {
 		const geminiHistory = await getChatHistory(userKey);
 
 		const requestPrompt = quote ? `quote: "${quote}"\n\n${prompt}` : prompt;
+		const extraContext = await this.buildExtraContext(userKey, getSystemOneContext());
 
 		const urls = usePhotoBase64 ? await getImageBase64String(photosUrl) : await Promise.all(photosUrl);
 
@@ -52,7 +62,7 @@ export default class OpenAiService {
 			messages: [
 				{
 					role: 'system',
-					content: getSystemPrompt('OpenAI', this.model, this.maxTokens),
+					content: getSystemPrompt('OpenAI', this.model, this.maxTokens, extraContext),
 				},
 				...geminiHistory,
 				{
@@ -81,32 +91,41 @@ export default class OpenAiService {
 	}
 
 	async generateText(userKey: string, quote: string = '', prompt: string): Promise<StreamReplyResponse> {
+		const s1 = getSystemOneContext();
 		let geminiHistory = await getChatHistory(userKey);
 		const requestPrompt = quote ? `quote: "${quote}"\n\n${prompt}` : prompt;
 
-		const { history, didCompress } = await ContextCompressorService.compressIfNeeded(geminiHistory, this.maxTokens, this.model, this.openai);
+		const { history, didCompress, mode } = await this.compressHistory(userKey, geminiHistory, s1);
 
 		if (didCompress) {
 			geminiHistory = history;
 			await overwriteChatHistory(userKey, geminiHistory);
 		}
+		const compressionNotice = mode === 'topic_reset' ? TOPIC_RESET_WARNING_MSG : undefined;
 
-		// Decide which API to use
 		if (MODELS_USING_RESPONSES_API.includes(this.model)) {
-			return this.generateTextWithResponses(userKey, quote, prompt);
+			const response = await this.generateTextWithResponses(userKey, quote, prompt);
+			return compressionNotice ? { ...response, isCompressed: true, compressionNotice } : response;
 		}
 
+		const extraContext = await this.buildExtraContext(userKey, s1);
+		const attachTools = this.resolveAttachTools(s1);
 		const messages: OpenAi.Chat.ChatCompletionMessageParam[] = [
-			{ role: 'system', content: getSystemPrompt('OpenAI', this.model, this.maxTokens) },
+			{ role: 'system', content: getSystemPrompt('OpenAI', this.model, this.maxTokens, extraContext) },
 			...geminiHistory,
 			{ role: 'user', content: requestPrompt },
 		];
 
-		const reader = await this.executeAgentLoopForChatCompletions(messages, requestPrompt);
+		const prefetched = await this.buildPrefetchMessage(s1, attachTools, prompt);
+		if (prefetched) {
+			messages.splice(messages.length - 1, 0, { role: 'user', content: prefetched });
+		}
 
-		const onComplete = (completedAnswer: string) => addContentToChatHistory(geminiHistory, requestPrompt, completedAnswer, userKey);
+		const reader = await this.executeAgentLoopForChatCompletions(messages, requestPrompt, attachTools);
 
-		return { reader, onComplete, responseMap, isCompressed: didCompress };
+		const onComplete = (completedAnswer: string) => this.completeTurn(userKey, geminiHistory, requestPrompt, completedAnswer);
+
+		return { reader, onComplete, responseMap, isCompressed: didCompress, ...(compressionNotice ? { compressionNotice } : {}) };
 	}
 
 	/**
@@ -117,30 +136,121 @@ export default class OpenAiService {
 	 * @returns A StreamReplyResponse containing the reader, completion callback, and response mapper.
 	 */
 	async generateTextWithResponses(userKey: string, quote: string = '', prompt: string): Promise<StreamReplyResponse> {
+		const s1 = getSystemOneContext();
 		let geminiHistory = await getChatHistory(userKey);
 		const requestPrompt = quote ? `quote: "${quote}"\n\n${prompt}` : prompt;
+		const extraContext = await this.buildExtraContext(userKey, s1);
 
-		const { history, didCompress } = await ContextCompressorService.compressIfNeeded(geminiHistory, this.maxTokens, this.model, this.openai);
+		const { history, didCompress, mode } = await this.compressHistory(userKey, geminiHistory, s1);
 
 		if (didCompress) {
 			geminiHistory = history;
 			await overwriteChatHistory(userKey, geminiHistory);
 		}
+		const compressionNotice = mode === 'topic_reset' ? TOPIC_RESET_WARNING_MSG : undefined;
 
+		const attachTools = this.resolveAttachTools(s1);
 		const input: OpenAi.Responses.ResponseInputItem[] = [
 			{
 				role: 'system',
-				content: getSystemPrompt('OpenAI', this.model, this.maxTokens),
+				content: getSystemPrompt('OpenAI', this.model, this.maxTokens, extraContext),
 			},
 			...(geminiHistory as OpenAi.Responses.ResponseInputItem[]),
 			{ role: 'user', content: requestPrompt },
 		];
 
-		const reader = await this.executeAgentLoopForResponsesAPI(input, requestPrompt);
+		const prefetched = await this.buildPrefetchMessage(s1, attachTools, prompt);
+		if (prefetched) {
+			input.splice(input.length - 1, 0, { role: 'user', content: prefetched });
+		}
 
-		const onComplete = (completedAnswer: string) => addContentToChatHistory(geminiHistory, requestPrompt, completedAnswer, userKey);
+		const reader = await this.executeAgentLoopForResponsesAPI(input, requestPrompt, attachTools);
 
-		return { reader, onComplete, responseMap: responsesResponseMap, isCompressed: didCompress };
+		const onComplete = (completedAnswer: string) => this.completeTurn(userKey, geminiHistory, requestPrompt, completedAnswer);
+
+		return { reader, onComplete, responseMap: responsesResponseMap, isCompressed: didCompress, ...(compressionNotice ? { compressionNotice } : {}) };
+	}
+
+	/**
+	 * Builds the extra system prompt context: the stored user facts and, for users flagged by the free guard, the caution line.
+	 * @param userKey - Unique identifier for the user session.
+	 * @param s1 - System One request context, if any.
+	 * @returns The joined context, or '' when there is nothing to add.
+	 */
+	private async buildExtraContext(userKey: string, s1: SystemOneRequestContext | undefined): Promise<string> {
+		const factsPrompt = await loadUserFactsPrompt(userKey);
+		return [factsPrompt, s1?.guard === 'caution' ? FREE_GUARD_CAUTION_PROMPT : ''].filter(Boolean).join('\n\n');
+	}
+
+	/**
+	 * Compresses the history when needed, dropping it (after saving facts) instead of summarizing when the topic changed.
+	 * @param userKey - Unique identifier for the user session.
+	 * @param history - Current chat history.
+	 * @param s1 - System One request context, if any.
+	 * @returns The compression result.
+	 */
+	private compressHistory(userKey: string, history: OpenAi.ChatCompletionMessageParam[], s1: SystemOneRequestContext | undefined) {
+		return ContextCompressorService.compressIfNeeded(history, this.maxTokens, this.model, this.openai, {
+			resetOnTopicChange: shouldResetTopic(s1?.decision),
+			onBeforeReset: (h) => refreshUserFacts(userKey, h, { force: true }),
+		});
+	}
+
+	/**
+	 * Decides whether the tool schemas are attached to this request.
+	 * @param s1 - System One request context, if any.
+	 * @returns True when the service supports tools and triage did not rule them out.
+	 */
+	private resolveAttachTools(s1: SystemOneRequestContext | undefined): boolean {
+		const attachTools = this.supportTools && shouldAttachTools(s1?.decision);
+		if (this.supportTools && !attachTools) {
+			console.log('[SystemOne] tools skipped');
+		}
+		return attachTools;
+	}
+
+	/**
+	 * Runs the tool chosen by triage before the first LLM call and formats its (filtered) result as a delimited, untrusted user-role data message.
+	 * Results flagged as prompt injection keep only the warning; the raw content is dropped.
+	 * @param s1 - System One request context, if any.
+	 * @param attachTools - Whether tools are attached to this request.
+	 * @param prompt - The user's prompt without the quote.
+	 * @returns The data message text, or '' when nothing was prefetched.
+	 */
+	private async buildPrefetchMessage(s1: SystemOneRequestContext | undefined, attachTools: boolean, prompt: string): Promise<string> {
+		const hint = attachTools ? selectPrefetchTool(s1?.decision) : null;
+		if (!hint) return '';
+
+		const results = await prefetchTool(hint, prompt);
+		const filtered = await Promise.all(
+			results.map(async (entry) => {
+				if (!GUARDED_TOOLS.has(entry.toolName)) return entry;
+				const outcome = await filterToolResult({
+					userQuery: prompt,
+					toolName: entry.toolName,
+					toolArguments: JSON.stringify(entry.arguments),
+					resultText: JSON.stringify(entry.result) ?? '',
+					overContextBudget: false,
+				});
+				if (outcome.kind === 'unchanged') return entry;
+				if (outcome.kind === 'flagged') return { ...entry, result: { _system_one: 'flagged', _warning: outcome.result._warning } };
+				return { ...entry, result: outcome.result };
+			}),
+		);
+		const formatted = formatPrefetchedResults(filtered);
+		return formatted ? `${PREFETCH_OPEN_TAG}\n${formatted.replace(/<\/(dados_nao_confiaveis)/gi, '<\\/$1')}\n${PREFETCH_CLOSE_TAG}` : '';
+	}
+
+	/**
+	 * Saves the turn in the chat history and refreshes the user facts when due.
+	 * @param userKey - Unique identifier for the user session.
+	 * @param history - History before this turn.
+	 * @param requestPrompt - The user's prompt of this turn.
+	 * @param completedAnswer - The assistant answer.
+	 */
+	private async completeTurn(userKey: string, history: OpenAi.ChatCompletionMessageParam[], requestPrompt: string, completedAnswer: string): Promise<void> {
+		await addContentToChatHistory(history, requestPrompt, completedAnswer, userKey);
+		await refreshUserFacts(userKey, [...history, { role: 'user', content: requestPrompt }, { role: 'assistant', content: completedAnswer }]);
 	}
 
 	/**
@@ -149,6 +259,7 @@ export default class OpenAiService {
 	private async executeAgentLoopForChatCompletions(
 		messages: OpenAi.Chat.ChatCompletionMessageParam[],
 		userQuery: string,
+		attachTools: boolean,
 	): Promise<ReadableStreamDefaultReader<Uint8Array>> {
 		const streamProcessor = new ChatCompletionsStreamProcessor();
 
@@ -159,7 +270,7 @@ export default class OpenAiService {
 				max_tokens: this.maxTokens,
 				stream: true,
 				reasoning_effort: 'low',
-				...(this.supportTools ? { tools: ToolService.schemas, tool_choice: 'auto' as const } : {}),
+				...(attachTools ? { tools: ToolService.schemas, tool_choice: 'auto' as const } : {}),
 			};
 			const response = await this.openai.chat.completions.create(params);
 
@@ -180,10 +291,11 @@ export default class OpenAiService {
 	private async executeAgentLoopForResponsesAPI(
 		input: OpenAi.Responses.ResponseInputItem[],
 		userQuery: string,
+		attachTools: boolean,
 	): Promise<ReadableStreamDefaultReader<Uint8Array>> {
 		const streamProcessor = new ResponsesAPIStreamProcessor();
 
-		const tools: OpenAi.Responses.Tool[] | undefined = this.supportTools ? ToolService.responsesSchemas : undefined;
+		const tools: OpenAi.Responses.Tool[] | undefined = attachTools ? ToolService.responsesSchemas : undefined;
 
 		const generateFn = async (inp: OpenAi.Responses.ResponseInputItem[]) => {
 			const response = await this.openai.responses.create({

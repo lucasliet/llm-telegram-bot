@@ -1,7 +1,8 @@
 import type { Update } from 'grammy/types';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import type { WorkersAiBinding } from '@/config/WorkersAi.ts';
 import { InMemoryKeyValueStore, type KVNamespaceBinding, setKeyValueStore } from '@/repository/KeyValueStore.ts';
+import { hasSystemOneBinding, setSystemOneBinding } from '@/service/systemone/SystemOneClient.ts';
 import { deriveWebhookSecret, WEBHOOK_SECRET_HEADER } from '@/util/WebhookSecret.ts';
 import { mockEnv } from './test_helpers.ts';
 
@@ -123,6 +124,10 @@ describe('worker.ts', () => {
 		webhookSecret = await deriveWebhookSecret('123:test');
 	});
 
+	afterEach(() => {
+		setSystemOneBinding(null);
+	});
+
 	afterAll(() => {
 		globalThis.fetch = originalFetch;
 		setKeyValueStore(new InMemoryKeyValueStore());
@@ -207,5 +212,6 @@ describe('worker.ts', () => {
 		// Then
 		expect(message.acked).toBe(true);
 		expect(state.calls.includes('getMe')).toBe(false);
+		expect(hasSystemOneBinding()).toBe(true);
 	});
 });
