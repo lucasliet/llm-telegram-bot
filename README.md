@@ -34,14 +34,14 @@ deno task deploy
 | OpenRouter     | `free:`                                  | Gratuito (varia)                         | Sim         |
 | OpenCode Zen   | `opencode:`                              | Mimo v2.5 (gratuito)                     | Sim         |
 | GitHub Copilot | `gpt:` / `gpt5:` / `claude:`             | GPT 5 mini / GPT 5.2 / Claude Sonnet 4.5 | Sim         |
-| Cloudflare     | `kimi:`                                  | Kimi K2.7 Code                           | Nao         |
+| Cloudflare     | `deepseek:`                              | DeepSeek V4.1 Flash (visão)              | Sim         |
 | Vertex AI      | `gemini:`                                | Gemini 3.8 Flash                         | Sim         |
 | Perplexity     | `perplexity:` / `search:`                | Sonar                                    | Nao         |
 | Perplexity     | `reasonSearch:`                          | Sonar Reasoning Pro                      | Nao         |
 | OpenWebUI      | `pgpt:` / `pgrok:` / `po3:` / `pclaude:` | PPLX models                              | Nao         |
 | Zai            | `zai:` / `glmflash:` / `glm:`            | GLM 5.3 Flash (visão) / GLM 5.3          | Sim         |
 | DALL-E         | `gptImage:`                              | DALL-E 3                                 | -           |
-| Cloudflare     | `cloudflareImage:`                       | Stable Diffusion                         | -           |
+| Cloudflare     | `cloudflareImage:`                       | FLUX.2 klein 9B                          | -           |
 | ElevenLabs     | `fala:`                                  | TTS                                      | -           |
 
 ## Uso Local
@@ -56,8 +56,9 @@ deno task deploy
   - `ADMIN_USER_IDS` - [id do seu usuário no telegram](https://core.telegram.org/api/bots/ids#user-ids), para uso dos modelos pagos, aceito lista no formato
     `123456789|987654321`
 - variaveis opcionais, para uso dos diferentes modelos de linguagem:
-  - `CLOUDFLARE_API_KEY` - api key da [Cloudflare](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) para uso do modelo gratuito
-  - `CLOUDFLARE_ACCOUNT_ID` - id da conta da [Cloudflare](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) para uso do modelo gratuito
+  - os modelos da Cloudflare (`deepseek:`, `cloudflareImage:`, fallback de transcrição de áudio) usam o binding `AI` do
+    [Workers AI](https://developers.cloudflare.com/workers-ai/configuration/bindings/) declarado no `wrangler.jsonc`, sem api key; por isso só funcionam no
+    worker (`deno task dev:worker` ou deploy), não no long polling local
   - `OPENCODE_API_KEY` - api key obrigatória do [OpenCode Go](https://opencode.ai/zen) para uso dos modelos pagos (`/opencode`, `/spark`), restritos a admins
   - `GITHUB_TOKEN` - token do [Github](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) para
     uso do modelo gpt gratuitamente

@@ -1,64 +1,48 @@
 import { Context } from 'grammy';
 import { InputFile } from 'grammy-types';
 import CloudFlareService from '@/service/openai/CloudFlareService.ts';
-import { FileUtils } from '@/util/FileUtils.ts';
-import { DEFAULT_IMAGE_PROMPT, replyWithNothingToProcess } from './HandlerUtils.ts';
+import { createVisionHandler, replyWithNothingToProcess } from './HandlerUtils.ts';
+
+const CHAT_COMMAND = 'deepseek';
+const CHAT_COMMAND_PATTERN = /^deepseek:/i;
+const IMAGE_COMMAND_PATTERN = /^(cloudflareimage|image):\s*/i;
+
+const handleCloudflareChat = createVisionHandler({
+	defaultCommand: CHAT_COMMAND,
+	createService: () => new CloudFlareService(),
+});
 
 /**
- * Handles requests for Cloudflare models
+ * Reply with an image generated from the prompt
+ * @param ctx - Telegram context
+ * @param prompt - Description of the desired image
+ */
+async function replyWithGeneratedImage(ctx: Context, prompt: string): Promise<void> {
+	if (!prompt) {
+		await replyWithNothingToProcess(ctx);
+		return;
+	}
+
+	ctx.chatAction = 'upload_photo';
+	const image = await new CloudFlareService().generateImageBinary(prompt);
+	await ctx.replyWithPhoto(new InputFile(image, 'image.jpg'), { reply_to_message_id: ctx.message?.message_id });
+}
+
+/**
+ * Handles requests for Cloudflare Workers AI models: image generation commands, otherwise chat (text or photos).
+ * The chat prefix is matched in any letter case and handed over in lower case, the form the chat handler strips.
  * @param ctx - Telegram context
  * @param commandMessage - Optional command message override
  */
-export async function handleCloudflare(
+export function handleCloudflare(
 	ctx: Context,
 	commandMessage?: string,
 ): Promise<void> {
-	const { userKey, contextMessage, photos, caption, quote } = await ctx
-		.extractContextKeys();
+	const message = commandMessage || ctx.message?.text || ctx.message?.caption || '';
 
-	const service = new CloudFlareService();
-
-	if (photos) {
-		const photoUrl = FileUtils.getTelegramFilesUrl(ctx, photos)[0];
-		const output = await service.generateVisionText(
-			userKey,
-			quote,
-			photoUrl,
-			caption || DEFAULT_IMAGE_PROMPT,
-		);
-		await ctx.replyInChunks(output);
-		return;
+	if (IMAGE_COMMAND_PATTERN.test(message)) {
+		return replyWithGeneratedImage(ctx, message.replace(IMAGE_COMMAND_PATTERN, '').trim());
 	}
 
-	const message = commandMessage || contextMessage;
-	const cloudflareCommand = message!.split(':')[0].toLowerCase();
-
-	if (cloudflareCommand === 'kimi') {
-		const prompt = message!.replace(/^kimi:\s*/i, '');
-
-		if (!prompt) {
-			await replyWithNothingToProcess(ctx);
-			return;
-		}
-
-		const response = await service.generateText(
-			userKey,
-			quote,
-			prompt,
-		);
-
-		await ctx.streamReply(response);
-		return;
-	}
-
-	if (cloudflareCommand === 'cloudflareimage' || cloudflareCommand === 'image') {
-		ctx.chatAction = 'upload_photo';
-		await ctx.replyWithPhoto(
-			new InputFile(
-				await service.generateImageBinary(message!),
-				'image/png',
-			),
-			{ reply_to_message_id: ctx.message?.message_id },
-		);
-	}
+	return handleCloudflareChat(ctx, message.replace(CHAT_COMMAND_PATTERN, `${CHAT_COMMAND}:`) || undefined);
 }

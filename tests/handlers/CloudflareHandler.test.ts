@@ -1,47 +1,114 @@
 import { assertEquals } from 'asserts';
 import { spy } from 'mock';
-import { mockDenoEnv } from '../test_helpers.ts';
+import '@/service/TelegramService.ts';
+import { handleCloudflare } from '@/handlers/CloudflareHandler.ts';
+import CloudFlareService from '@/service/openai/CloudFlareService.ts';
 
-function createCtx(msg: string) {
+const streamReply = { reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (body: string) => body };
+
+/**
+ * Build a fake Telegram context for a text message, or for a photo message captioned with the text.
+ * @param text - Message text, or caption when photos are given
+ * @param photos - Photos attached to the message
+ * @returns Fake context
+ */
+function createCtx(text: string, photos?: unknown[]): any {
+	const message = photos ? { message_id: 10, caption: text } : { message_id: 10, text };
 	return {
-		replyInChunks: spy(() => Promise.resolve()),
 		replyWithPhoto: spy(() => Promise.resolve()),
+		replyWithQuote: spy(() => Promise.resolve()),
 		streamReply: spy(() => Promise.resolve()),
-		extractContextKeys: spy(() => Promise.resolve({ userKey: 'user:1', contextMessage: msg, photos: undefined, caption: undefined, quote: undefined })),
-		message: { message_id: 10 },
+		extractContextKeys: spy(() =>
+			Promise.resolve({ userKey: 'user:1', contextMessage: photos ? undefined : text, photos, caption: photos ? text : undefined, quote: undefined })
+		),
+		api: { getFile: () => Promise.resolve({ file_path: 'photos/a.jpg' }) },
+		message,
 	};
 }
 
-Deno.test('CloudflareHandler routes kimi text command to generateText', async () => {
-	mockDenoEnv({ CLOUDFLARE_API_KEY: 'k', CLOUDFLARE_ACCOUNT_ID: 'acc' });
-	const ctx: any = createCtx('kimi: hello');
-	await import('../../src/service/TelegramService.ts');
-	const mod = await import('../../src/handlers/CloudflareHandler.ts');
-	const { default: CloudFlareService } = await import('../../src/service/openai/CloudFlareService.ts');
-	const generateTextSpy = spy(() =>
-		Promise.resolve({ reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (s: string) => s })
-	);
-	CloudFlareService.prototype.generateText = generateTextSpy;
-	await mod.handleCloudflare(ctx);
-	assertEquals(ctx.streamReply.calls.length, 1);
-	assertEquals(generateTextSpy.calls.length, 1);
-});
-
-Deno.test('CloudflareHandler routes to image generation', async () => {
-	mockDenoEnv({ CLOUDFLARE_API_KEY: 'k', CLOUDFLARE_ACCOUNT_ID: 'acc' });
-	const ctx: any = {
-		replyWithPhoto: spy(() => Promise.resolve()),
-		extractContextKeys: spy(() =>
-			Promise.resolve({ userKey: 'user:1', contextMessage: 'cloudflareimage: a tree', photos: undefined, caption: undefined, quote: undefined })
-		),
-		message: { message_id: 11 },
+Deno.test('CloudflareHandler', async (t) => {
+	const original = {
+		generateText: CloudFlareService.prototype.generateText,
+		generateTextFromImage: CloudFlareService.prototype.generateTextFromImage,
+		generateImageBinary: CloudFlareService.prototype.generateImageBinary,
 	};
-	await import('../../src/service/TelegramService.ts');
-	const mod = await import('../../src/handlers/CloudflareHandler.ts');
-	const { default: CloudFlareService } = await import('../../src/service/openai/CloudFlareService.ts');
-	const generateImageSpy = spy(() => Promise.resolve(new Uint8Array([1, 2, 3])));
-	CloudFlareService.prototype.generateImageBinary = generateImageSpy;
-	await mod.handleCloudflare(ctx);
-	assertEquals(ctx.replyWithPhoto.calls.length, 1);
-	assertEquals(generateImageSpy.calls.length, 1);
+	const generateText = spy((..._args: unknown[]) => Promise.resolve(streamReply));
+	const generateTextFromImage = spy((..._args: unknown[]) => Promise.resolve(streamReply));
+	const generateImageBinary = spy((..._args: unknown[]) => Promise.resolve(new Uint8Array([1, 2, 3])));
+	Object.assign(CloudFlareService.prototype, { generateText, generateTextFromImage, generateImageBinary });
+
+	try {
+		await t.step('comando deepseek responde com texto em stream', async () => {
+			// Given
+			const ctx = createCtx('deepseek: hello');
+
+			// When
+			await handleCloudflare(ctx);
+
+			// Then
+			assertEquals(generateText.calls[0].args, ['user:1', '', 'hello']);
+			assertEquals(ctx.streamReply.calls.length, 1);
+		});
+
+		await t.step('prefixo deepseek em qualquer caixa é removido do prompt', async () => {
+			// Given
+			const ctx = createCtx('DeepSeek: hello');
+
+			// When
+			await handleCloudflare(ctx);
+
+			// Then
+			assertEquals(generateText.calls.at(-1)?.args, ['user:1', '', 'hello']);
+		});
+
+		await t.step('foto sem legenda usa o prompt padrão de imagem', async () => {
+			// Given
+			const ctx = createCtx('', [{ file_id: 'f1' }]);
+
+			// When
+			await handleCloudflare(ctx, 'deepseek: ');
+
+			// Then
+			assertEquals(generateTextFromImage.calls.at(-1)?.args[3], 'descreva a imagem');
+		});
+
+		await t.step('mensagem com foto usa o caminho de visão', async () => {
+			// Given
+			const ctx = createCtx('Deepseek: o que é isso?', [{ file_id: 'f1' }]);
+
+			// When
+			await handleCloudflare(ctx);
+
+			// Then
+			assertEquals(generateTextFromImage.calls.at(-1)?.args[3], 'o que é isso?');
+			assertEquals(ctx.streamReply.calls.length, 1);
+		});
+
+		await t.step('comando cloudflareImage gera a imagem a partir do prompt sem o prefixo', async () => {
+			// Given
+			const ctx = createCtx('cloudflareImage: a tree');
+
+			// When
+			await handleCloudflare(ctx);
+
+			// Then
+			assertEquals(generateImageBinary.calls[0].args, ['a tree']);
+			assertEquals(ctx.replyWithPhoto.calls.length, 1);
+		});
+
+		await t.step('comando cloudflareImage sem prompt não chama o modelo', async () => {
+			// Given
+			const ctx = createCtx('cloudflareImage:');
+			const callsBefore = generateImageBinary.calls.length;
+
+			// When
+			await handleCloudflare(ctx);
+
+			// Then
+			assertEquals(generateImageBinary.calls.length, callsBefore);
+			assertEquals(ctx.replyWithQuote.calls.length, 1);
+		});
+	} finally {
+		Object.assign(CloudFlareService.prototype, original);
+	}
 });

@@ -2,6 +2,7 @@ import { assertEquals, assertRejects } from 'asserts';
 import type { Update } from 'grammy-types';
 import worker, { UpdateQueueBatch, UpdateQueueBinding, UpdateQueueMessage, WorkerExecutionContext } from '../worker.ts';
 import { mockDenoEnv } from './test_helpers.ts';
+import type { WorkersAiBinding } from '@/config/WorkersAi.ts';
 import { InMemoryKeyValueStore, KVNamespaceBinding, setKeyValueStore } from '@/repository/KeyValueStore.ts';
 import { deriveWebhookSecret, WEBHOOK_SECRET_HEADER } from '@/util/WebhookSecret.ts';
 
@@ -40,6 +41,11 @@ class FakeQueueMessage implements UpdateQueueMessage {
 		this.acked = true;
 	}
 }
+
+const fakeWorkersAi: WorkersAiBinding = {
+	run: () => Promise.resolve({}),
+	toMarkdown: () => Promise.resolve([]),
+};
 
 const fakeExecutionContext: WorkerExecutionContext = {
 	waitUntil: () => {},
@@ -98,7 +104,7 @@ Deno.test('worker.ts', { sanitizeResources: false, sanitizeOps: false }, async (
 	const state = { tokenRejected: true, calls: [] as string[] };
 	globalThis.fetch = createTelegramFetch(state);
 	const queue = new FakeUpdateQueue();
-	const env = { KV: new FakeKVNamespace(), UPDATES_QUEUE: queue };
+	const env = { KV: new FakeKVNamespace(), AI: fakeWorkersAi, UPDATES_QUEUE: queue };
 	const webhookSecret = await deriveWebhookSecret('123:test');
 
 	try {
