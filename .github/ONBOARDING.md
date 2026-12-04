@@ -227,7 +227,7 @@ Approach these files carefully - they contain the most complex logic:
 ## Quick Start
 
 ```bash
-# Requires Node.js 22+
+# Requires Node.js 22.9+
 git clone <repo-url>
 cd llm-telegram-bot
 npm ci

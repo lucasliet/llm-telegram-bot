@@ -1,6 +1,7 @@
 import process from 'node:process';
 import type { Context } from 'grammy';
-import { InputFile, type Voice } from 'grammy/types';
+import { InputFile } from 'grammy';
+import type { Voice } from 'grammy/types';
 import ElevenLabsService from '@/service/ElevenLabsService.ts';
 import LuaVisionService from '@/service/LuaVisionService.ts';
 import CloudFlareService from '@/service/openai/CloudFlareService.ts';

@@ -417,7 +417,7 @@ export default class ToolService {
 						if (!res.ok) {
 							throw new Error(`YouTube request failed: ${res.status}`);
 						}
-						return res.json() as Promise<{ results?: SearxResult[] }>;
+						return res.json() as Promise<any>;
 					};
 					/**
 					 * Valida o status de reproduzibilidade e lança erros descritivos.

@@ -48,7 +48,6 @@ export default {
 
 	async queue(batch, env) {
 		setKeyValueStore(new CloudflareKeyValueStore(env.KV));
-		// The explicit calls are what the compiler checks: a structural assignment of `env.AI` would accept any `run`.
 		setWorkersAi({
 			run: (model, inputs) => env.AI.run(model as keyof AiModels, inputs),
 			toMarkdown: (files) => env.AI.toMarkdown(files),

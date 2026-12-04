@@ -1,5 +1,3 @@
-[![Coverage Status](https://coveralls.io/repos/github/lucasliet/llm-telegram-bot/badge.svg?branch=main)](https://coveralls.io/github/lucasliet/llm-telegram-bot?branch=main)
-
 # Instruções
 
 acesse o bot via telegram [@llm_gemini_bot](https://t.me/llm_gemini_bot)
@@ -65,10 +63,10 @@ apenas admins).
 
 ## Uso Local
 
-- requer [Node.js](https://nodejs.org/) 22 ou superior; instale as dependências com `npm ci`
+- requer [Node.js](https://nodejs.org/) 22.9 ou superior; instale as dependências com `npm ci`
 - `npm run dev` roda o `src/main.ts` em long polling com [tsx](https://tsx.is/) (recarrega a cada alteração e lê o `.env`, se existir); ao encerrar, o
   webhook de produção é registrado de novo no Telegram
-- `npm run dev:worker` roda o worker localmente no workerd (`wrangler dev`), com os bindings do `wrangler.jsonc`; os segredos locais ficam em `.dev.vars`
+- `npm run dev:worker` roda o worker localmente no workerd (`wrangler dev`), com os bindings do `wrangler.jsonc`; os segredos locais ficam em `.dev.vars`. O binding do Workers AI é sempre remoto, então é preciso estar autenticado na Cloudflare (`npx wrangler login` ou `CLOUDFLARE_API_TOKEN`)
 - `npm run webhook` registra o webhook em `SERVER_URL` manualmente
 
 - variáveis de ambiente necessárias para execução local:

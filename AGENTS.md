@@ -20,7 +20,7 @@
 ## Build, Test, and Development Commands
 
 - `npm run dev`: starts `src/main.ts` in long polling with `tsx watch` (reads `.env` if present, restores the Telegram webhook on exit).
-- `npm run dev:worker`: runs the worker locally on workerd (`wrangler dev`); `npm run deploy` deploys to Cloudflare Workers.
+- `npm run dev:worker`: runs the worker locally on workerd (`wrangler dev`; the Workers AI binding is remote, so it needs `npx wrangler login` or `CLOUDFLARE_API_TOKEN`); `npm run deploy` deploys to Cloudflare Workers.
 - `npm run build`: bundles `src/worker.ts` into `dist/` without deploying (`wrangler deploy --dry-run`).
 - `npm test`: runs the Vitest suite inside workerd; `npx vitest run tests/service/TelegramService.test.ts` runs a specific file.
 - `npm run lint` / `npm run format`: Biome check (lint + formatting) and its auto-fix.

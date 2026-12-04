@@ -1,5 +1,5 @@
 import type { Context } from 'grammy';
-import { InputFile } from 'grammy/types';
+import { InputFile } from 'grammy';
 import { cloudflareModels } from '@/config/models.ts';
 import CloudFlareService from '@/service/openai/CloudFlareService.ts';
 import { createVisionHandler, replyWithNothingToProcess } from './HandlerUtils.ts';

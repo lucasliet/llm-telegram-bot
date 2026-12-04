@@ -10,12 +10,6 @@
 			"type": "node",
 			"program": "${workspaceFolder}/src/main.ts",
 			"cwd": "${workspaceFolder}",
-			"env": {
-				"BOT_TOKEN": "${env:TELEGRAM_CHAT_BOT_TOKEN}",
-				"ADMIN_USER_IDS": "${env:TELEGRAM_USER_ID}",
-				"CODEX_ACCESS_TOKEN": "${env:CODEX_ACCESS_TOKEN}",
-				"CODEX_ACCOUNT_ID": "${env:CODEX_ACCOUNT_ID}"
-			},
 			"runtimeExecutable": "npx",
 			"runtimeArgs": ["tsx", "--env-file-if-exists=.env"],
 			"skipFiles": ["<node_internals>/**"]
