@@ -58,7 +58,7 @@ function registerBotCommands(bot: Bot<MyContext>) {
 	bot.command('cancelarlembrete', (ctx) => handleCancelReminderCommand(ctx));
 	bot.hears(REMINDER_PREFIX_PATTERN, (ctx) =>
 		TelegramService.callModel(ctx, async (c) => {
-			await handleReminderRequest(c, (c.message?.text ?? '').replace(REMINDER_PREFIX_PATTERN, ''), { explicit: true });
+			await handleReminderRequest(c, (c.msg?.text ?? c.msg?.caption ?? '').replace(REMINDER_PREFIX_PATTERN, ''), { explicit: true });
 		}),
 	);
 
@@ -92,7 +92,6 @@ function registerBotCommands(bot: Bot<MyContext>) {
 
 	bot.callbackQuery(new RegExp(`^${REMINDER_CANCEL_CALLBACK_PREFIX}`), async (ctx) => {
 		await handleCancelReminderCallback(ctx);
-		await ctx.answerCallbackQuery();
 	});
 
 	bot.on('callback_query:data', async (ctx) => {

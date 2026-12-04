@@ -26,6 +26,11 @@ npm run verify   # lint, tipos, testes com cobertura e empacotamento do worker
 - Use `npm run format` (Biome) para formatar e aplicar as correções seguras; `npm run lint` apenas verifica
 - O Biome cobre `src/`, `tests/`, `scripts/` e os arquivos `.ts`/`.json`/`.jsonc` da raiz (veja `biome.json`); Markdown e YAML não são formatados
 
+## System One
+
+Os testes da camada System One (Clef/Clairic) usam fakes injetados com `setSystemOneBinding` e não precisam de rede. A flag `SYSTEM_ONE_ENABLED=false` desliga a camada
+(detalhes em [AGENTS.md](./AGENTS.md)).
+
 ## Referência do projeto
 
 Consulte o [AGENTS.md](./AGENTS.md) para diretrizes completas do repositório.

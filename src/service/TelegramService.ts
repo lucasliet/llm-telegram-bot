@@ -151,7 +151,11 @@ async function replyWithAttachmentExtraction(
 	if (!answer) return false;
 	const text = formatAttachmentAnswer(answer);
 	await ctx.replyInChunks(text);
-	await addContentToChatHistory(await getChatHistory(userKey), question, text, userKey);
+	try {
+		await addContentToChatHistory(await getChatHistory(userKey), question, text, userKey);
+	} catch (err) {
+		console.error('Failed to persist attachment extraction history', err);
+	}
 	return true;
 }
 

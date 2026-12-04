@@ -338,6 +338,25 @@ describe('route switch', () => {
 		expect(mocks.handleGithubCopilot).not.toHaveBeenCalled();
 	});
 
+	test('extract_from_attachment keeps the reply when persisting the history fails', async () => {
+		scenario.clef = intent('extract_from_attachment');
+		scenario.clairic = {
+			found: { type: 'boolean', value: true, confidence: 0.9 },
+			answer: text('ok'),
+			items: { type: 'list', value: [], confidences: [] },
+		};
+		mocks.getChatHistory.mockRejectedValue(new Error('kv down'));
+		const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const ctx = makeCtx({ keys: { contextMessage: undefined, caption: 'qual o total?', photos: [{ file_id: 'p', mime_type: 'image/png' }] } });
+		await expect(reply(ctx)).resolves.toBeUndefined();
+		expect(ctx.replyInChunks).toHaveBeenCalledTimes(1);
+		expect(ctx.reply).not.toHaveBeenCalledWith(expect.stringContaining('algo deu errado'), expect.anything());
+		expect(mocks.handleGithubCopilot).not.toHaveBeenCalled();
+		expect(errorSpy).toHaveBeenCalled();
+		errorSpy.mockRestore();
+		mocks.getChatHistory.mockReset();
+	});
+
 	test('extract_from_attachment sends a PDF as a document and defaults photos to image/jpeg', async () => {
 		scenario.clef = intent('extract_from_attachment');
 		scenario.clairic = {

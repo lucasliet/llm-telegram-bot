@@ -260,6 +260,7 @@ describe('ReminderHandler', () => {
 			await addReminder(make('aaaaaaaa', 1000));
 			const { ctx, typed } = makeCtx({ data: `${REMINDER_CANCEL_CALLBACK_PREFIX}aaaaaaaa` });
 			await handleCancelReminderCallback(typed);
+			expect(ctx.answerCallbackQuery).toHaveBeenCalledTimes(1);
 			expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: 'Lembrete cancelado.' });
 			expect(ctx.editMessageReplyMarkup).toHaveBeenCalledTimes(1);
 			expect(await listUserReminders(USER)).toEqual([]);
@@ -276,6 +277,7 @@ describe('ReminderHandler', () => {
 		test('unknown id answers not found and does not edit the message', async () => {
 			const { ctx, typed } = makeCtx({ data: 'reminder:cancel:nope' });
 			await handleCancelReminderCallback(typed);
+			expect(ctx.answerCallbackQuery).toHaveBeenCalledTimes(1);
 			expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: 'Lembrete não encontrado.' });
 			expect(ctx.editMessageReplyMarkup).not.toHaveBeenCalled();
 		});
@@ -284,15 +286,17 @@ describe('ReminderHandler', () => {
 			await addReminder(make('aaaaaaaa', 1000, 999));
 			const { ctx, typed } = makeCtx({ data: 'reminder:cancel:aaaaaaaa' });
 			await handleCancelReminderCallback(typed);
+			expect(ctx.answerCallbackQuery).toHaveBeenCalledTimes(1);
 			expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ text: 'Lembrete não encontrado.' });
 			expect(await listUserReminders(999)).toHaveLength(1);
 		});
 
-		test('ignores foreign callback data, missing data and missing user', async () => {
+		test('answers once without acting on foreign callback data, missing data and missing user', async () => {
 			for (const options of [{ data: 'other:thing' }, {}, { userId: null, data: 'reminder:cancel:a' }]) {
 				const { ctx, typed } = makeCtx(options);
 				await handleCancelReminderCallback(typed);
-				expect(ctx.answerCallbackQuery).not.toHaveBeenCalled();
+				expect(ctx.answerCallbackQuery).toHaveBeenCalledTimes(1);
+				expect(ctx.answerCallbackQuery).toHaveBeenCalledWith();
 			}
 		});
 	});

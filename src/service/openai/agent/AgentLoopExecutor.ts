@@ -214,22 +214,28 @@ export class AgentLoopExecutor<TMessage, TGenerateArgs extends unknown[]> {
 
 		const summarizedResults: ToolExecutionResult[] = [];
 
-		for (const result of toolResults) {
+		const outcomes = await Promise.all(
+			toolResults.map((result) =>
+				filterEnabled && (GUARDED_TOOLS.has(result.toolName) || overBudget)
+					? filterToolResult({
+							userQuery: this.userQuery,
+							toolName: result.toolName,
+							toolArguments: result.arguments,
+							resultText: JSON.stringify(result.result) ?? '',
+							overContextBudget: overBudget,
+						})
+					: null,
+			),
+		);
+
+		for (const [index, result] of toolResults.entries()) {
 			const resultStr = JSON.stringify(result.result) ?? '';
 			const resultSize = resultStr.length;
+			const outcome = outcomes[index];
 
-			if (filterEnabled && (GUARDED_TOOLS.has(result.toolName) || overBudget)) {
-				const outcome = await filterToolResult({
-					userQuery: this.userQuery,
-					toolName: result.toolName,
-					toolArguments: result.arguments,
-					resultText: resultStr,
-					overContextBudget: overBudget,
-				});
-				if (outcome.kind !== 'unchanged') {
-					summarizedResults.push({ ...result, result: outcome.result });
-					continue;
-				}
+			if (outcome && outcome.kind !== 'unchanged') {
+				summarizedResults.push({ ...result, result: outcome.result });
+				continue;
 			}
 
 			if (!overBudget || !this.config.enableToolResultSummarization) {

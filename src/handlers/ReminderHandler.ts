@@ -127,14 +127,17 @@ export async function handleCancelReminderCommand(ctx: Context): Promise<void> {
 }
 
 /**
- * Handles the callback `reminder:cancel:<id>` of the inline buttons.
+ * Handles the callback `reminder:cancel:<id>` of the inline buttons, answering the callback query exactly once on every path.
  *
  * @param ctx - Grammy context.
  */
 export async function handleCancelReminderCallback(ctx: Context): Promise<void> {
 	const userId = ctx.from?.id;
 	const data = ctx.callbackQuery?.data ?? '';
-	if (!userId || !data.startsWith(REMINDER_CANCEL_CALLBACK_PREFIX)) return;
+	if (!userId || !data.startsWith(REMINDER_CANCEL_CALLBACK_PREFIX)) {
+		await ctx.answerCallbackQuery();
+		return;
+	}
 	const cancelled = await cancelReminder(userId, data.slice(REMINDER_CANCEL_CALLBACK_PREFIX.length));
 	await ctx.answerCallbackQuery({ text: cancelled ? 'Lembrete cancelado.' : 'Lembrete não encontrado.' });
 	if (cancelled) {

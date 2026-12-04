@@ -66,6 +66,6 @@ export const userHelpMessage = `*Comandos inline*:
 \\- \`lembrete:\` mensagem \\- Cria um lembrete, por exemplo "lembrete: reunião amanhã às 15h"
 \\- /lembretes \\- Lista seus lembretes pendentes
 \\- /cancelarlembrete \\- Cancela um lembrete
-\\- Roteamento automático: peça uma imagem, busca, áudio ou lembrete em linguagem natural
+\\- Perguntas sobre fotos ou PDFs anexados são respondidas automaticamente
 
 *Seleção de modelos de linguagem*:`;

@@ -135,6 +135,15 @@ describe('app.ts System One registrations', () => {
 		expect(adminSpy).not.toHaveBeenCalled();
 	});
 
+	test('a reminder sent as a media caption is created from the caption', async () => {
+		await bot.handleUpdate({
+			update_id: updateId++,
+			message: { message_id: 5, date: 0, chat: { id: 7, type: 'private', first_name: 'u' }, from: user(99), caption: 'lembrete: pagar boleto amanhã' },
+		} as Update);
+		expect(handleReminderRequest).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(handleReminderRequest).mock.calls[0][1]).toBe('pagar boleto amanhã');
+	});
+
 	test('a reminder-like text without the colon prefix goes to the default chat path', async () => {
 		const modelSpy = vi.spyOn(TelegramService, 'callModel').mockResolvedValue(undefined);
 		await bot.handleUpdate(textUpdate('lembrete de beber água'));
@@ -145,10 +154,13 @@ describe('app.ts System One registrations', () => {
 
 	test('the reminder cancel callback is answered by its own handler, before the generic model callback', async () => {
 		const setModel = vi.spyOn(TelegramService, 'setCurrentModel').mockResolvedValue(undefined);
+		vi.mocked(handleCancelReminderCallback).mockImplementationOnce(async (ctx) => {
+			await ctx.answerCallbackQuery({ text: 'Lembrete cancelado.' });
+		});
 		await bot.handleUpdate(callbackUpdate('reminder:cancel:abc'));
 		expect(handleCancelReminderCallback).toHaveBeenCalledOnce();
 		expect(setModel).not.toHaveBeenCalled();
-		expect(calls.map((c) => c.method)).toContain('answerCallbackQuery');
+		expect(calls.filter((c) => c.method === 'answerCallbackQuery')).toHaveLength(1);
 	});
 
 	test('other callbacks still reach the generic model handler', async () => {
@@ -175,11 +187,17 @@ describe('help messages', () => {
 	test.each([
 		['user', userHelpMessage],
 		['admin', adminHelpMessage],
-	])('the %s help documents reminders and automatic routing', (_name, message) => {
+	])('the %s help documents reminders', (_name, message) => {
 		expect(message).toContain('lembrete:');
 		expect(message).toContain('/lembretes');
 		expect(message).toContain('/cancelarlembrete');
-		expect(message).toContain('linguagem natural');
+	});
+
+	test('only the admin help describes automatic image, search and audio routing', () => {
+		expect(adminHelpMessage).toContain('linguagem natural');
+		expect(userHelpMessage).not.toContain('linguagem natural');
+		expect(userHelpMessage).not.toContain('Roteamento');
+		expect(userHelpMessage).toContain('fotos ou PDFs');
 	});
 
 	test('only the admin help describes the automatic /zai tier', () => {

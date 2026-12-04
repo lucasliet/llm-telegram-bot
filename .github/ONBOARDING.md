@@ -24,11 +24,11 @@ Application bootstrap, startup scripts, and webhook configuration for the Hono H
 **Key Files:**
 
 - `src/worker.ts` - Cloudflare Workers entrypoint (production): `fetch` serves the Hono webhook app, which only enqueues each Telegram update on a Cloudflare
-  Queue; `queue` consumes the updates, registers the KV and Workers AI bindings and runs the bot
+  Queue; `queue` consumes the updates, registers the KV, Workers AI and System One bindings and runs the bot; `scheduled` (cron every minute) delivers due reminders
 - `src/app.ts` - Runtime-agnostic setup: `createBot` registers every Grammy command and handler, `createWebhookApp` builds the Hono app
 - `src/main.ts` - Local entrypoint: runs the bot in long polling on Node.js (no HTTP server)
 - `scripts/` - Node.js scripts: `copilot-login.ts` (Copilot device flow) and `register-webhook.ts`
-- `wrangler.jsonc` - Worker configuration: KV, Workers AI and Queue bindings, vars, static assets
+- `wrangler.jsonc` - Worker configuration: KV, Workers AI and Queue bindings, cron trigger, vars, static assets
 - `package.json` - npm scripts (`dev`, `dev:worker`, `deploy`, `test`, `test:coverage`, `lint`, `typecheck`, `verify`)
 
 ### 2. Handler Layer
@@ -75,9 +75,25 @@ Helper functions, prototype extensions, and configuration utilities.
 
 - `src/config/models.ts` - Central configuration for all LLM provider model identifiers
 - `src/config/KeyboardConfig.ts` - `/help` messages and inline keyboards
+- `src/config/systemOne.ts` - System One model ids, feature flags (`SYSTEM_ONE_ENABLED`, `SYSTEM_ONE_DISABLED_FEATURES`), `REMINDER_TIMEZONE`, thresholds, limits and `TOOL_CAPABLE_MODEL_COMMANDS`
 - `src/config/WorkersAi.ts` - Holder for the Workers AI binding (`env.AI`) used by `CloudFlareService`
 - `src/util/ServiceFactory.ts` - Maps a model command to its service for `/compress` and `fala:`
 - `src/prototype/ContextExtensionPrototype.ts` - Grammy Context interface extensions
+
+### 7. System One Layer
+
+Clef (decision) and Clairic (extraction) models called through the Workers AI binding, with its own registration (`setSystemOneBinding`). Only active on the worker; every call falls back to the previous behaviour.
+
+**Key Files:**
+
+- `src/service/systemone/SystemOneClient.ts` - binding registration, request validation, timeouts, telemetry (no message text)
+- `src/service/systemone/MessageTriage.ts` and `TriagePolicy.ts` - the single Clef call per message (text or voice with `clef-omni`) and the routing, guard and gating rules
+- `src/service/systemone/PayloadExtractor.ts`, `ReminderParser.ts`, `AttachmentExtractor.ts` - Clairic extraction for routed requests, reminders and photo/PDF questions
+- `src/service/systemone/ToolPrefetch.ts` and `ToolResultFilter.ts` - tool prefetch, result filtering and injection guard (used by `OpenAIService` and `AgentLoopExecutor`)
+- `src/service/systemone/UserFactsService.ts` - user facts memory (`user:<id>:user-facts`)
+- `src/service/systemone/SystemOneContext.ts` - `AsyncLocalStorage` carrying the triage decision to the model services
+- `src/service/ReminderService.ts`, `src/repository/ReminderRepository.ts`, `src/handlers/ReminderHandler.ts` - reminders (`reminders:index`), `/lembretes`, `/cancelarlembrete`
+- `src/service/DocumentService.ts` - PDF to markdown for the regular model path
 
 ---
 
@@ -101,6 +117,27 @@ Most LLM providers extend `OpenAiService` (`src/service/openai/`), providing a c
 - Tool/function calling
 
 Exceptions that do not extend it: `LuaVisionService` (LUA Chat: chat, vision and TTS) and `ElevenLabsService` (speech-to-text and TTS).
+
+### Request Flow with System One
+
+```
+update -> queue consumer (setWorkersAi + setSystemOneBinding) -> grammY
+  explicit prefix (gpt:, search:, lembrete:...) -> its handler, no triage
+  default path -> TelegramService.replyTextContent
+    voice -> triageVoice (clef-omni)   text/photo/pdf -> triageMessage (clef-flash)
+    -> /free guard -> resolveRoute: generate_image | web_search | reply_audio (admins),
+                      set_reminder | extract_from_attachment (all), or chat
+    chat -> runWithSystemOneContext -> model handler -> OpenAiService
+            (facts prompt, topic reset, tool gating, prefetch, AgentLoopExecutor result filter)
+cron * * * * * -> worker.scheduled -> dispatchDueReminders
+```
+
+Environment variables: `SYSTEM_ONE_ENABLED` (default on), `SYSTEM_ONE_DISABLED_FEATURES` (comma separated feature names, see `src/config/systemOne.ts`) and
+`REMINDER_TIMEZONE` (default `America/Sao_Paulo`). To test the cron locally, run `npm run dev:worker` and, in another terminal:
+
+```bash
+curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=*+*+*+*+*"
+```
 
 ### Agent Loop Pattern
 
