@@ -1,6 +1,6 @@
 import { compressObject, decompressObject } from 'textcompress';
 import OpenAI from 'openai';
-import { ModelCommand, modelCommands, RENAMED_MODEL_COMMANDS } from '@/config/models.ts';
+import { ModelCommand } from '@/config/models.ts';
 import { getKeyValueStore } from '@/repository/KeyValueStore.ts';
 
 const THIRTY_DAYS_IN_MILLIS = 60 * 60 * 24 * 1000 * 30;
@@ -81,11 +81,10 @@ export async function setCurrentModel(userKey: string, model: ModelCommand = '/f
 }
 
 /**
- * Get user's current model preference, following renamed commands (defaults to /free when unset or no longer available)
+ * Get user's current model preference, as stored and without validating it (defaults to /free when unset)
  */
 export async function getCurrentModel(userKey: string): Promise<ModelCommand> {
-	const stored = await getKeyValueStore().get<string>(userRecordKey(userKey, 'current_model'));
-	const command = (RENAMED_MODEL_COMMANDS[stored ?? ''] ?? stored) as ModelCommand;
+	const stored = await getKeyValueStore().get<ModelCommand>(userRecordKey(userKey, 'current_model'));
 
-	return modelCommands.includes(command) ? command : '/free';
+	return stored ?? '/free';
 }

@@ -38,9 +38,9 @@ Deno.test('CloudflareHandler', async (t) => {
 	Object.assign(CloudFlareService.prototype, { generateText, generateTextFromImage, generateImageBinary });
 
 	try {
-		await t.step('comando deepseek responde com texto em stream', async () => {
+		await t.step('comando qwen responde com texto em stream', async () => {
 			// Given
-			const ctx = createCtx('deepseek: hello');
+			const ctx = createCtx('qwen: hello');
 
 			// When
 			await handleCloudflare(ctx);
@@ -50,9 +50,9 @@ Deno.test('CloudflareHandler', async (t) => {
 			assertEquals(ctx.streamReply.calls.length, 1);
 		});
 
-		await t.step('prefixo deepseek em qualquer caixa é removido do prompt', async () => {
+		await t.step('prefixo qwen em qualquer caixa é removido do prompt', async () => {
 			// Given
-			const ctx = createCtx('DeepSeek: hello');
+			const ctx = createCtx('Qwen: hello');
 
 			// When
 			await handleCloudflare(ctx);
@@ -66,7 +66,7 @@ Deno.test('CloudflareHandler', async (t) => {
 			const ctx = createCtx('', [{ file_id: 'f1' }]);
 
 			// When
-			await handleCloudflare(ctx, 'deepseek: ');
+			await handleCloudflare(ctx, 'qwen: ');
 
 			// Then
 			assertEquals(generateTextFromImage.calls.at(-1)?.args[3], 'descreva a imagem');
@@ -74,7 +74,7 @@ Deno.test('CloudflareHandler', async (t) => {
 
 		await t.step('mensagem com foto usa o caminho de visão', async () => {
 			// Given
-			const ctx = createCtx('Deepseek: o que é isso?', [{ file_id: 'f1' }]);
+			const ctx = createCtx('QWEN: o que é isso?', [{ file_id: 'f1' }]);
 
 			// When
 			await handleCloudflare(ctx);

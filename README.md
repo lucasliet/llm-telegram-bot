@@ -40,7 +40,7 @@ deno task deploy
 | OpenRouter     | `free:`                                  | Gratuito (varia)                         | Nao         |
 | OpenCode Go    | `opencode:` / `spark:`                   | MiMo V2.6 Flash / Muse Spark 1.3         | Sim         |
 | GitHub Copilot | `gpt:` / `gpt5:` / `claude:`             | GPT 5 mini / GPT 5.2 / Claude Sonnet 4.5 | Sim         |
-| Cloudflare     | `deepseek:`                              | DeepSeek V4.1 Flash (visão)              | Sim         |
+| Cloudflare     | `qwen:`                                  | Qwen 3.8 27B (visão)                     | Sim         |
 | Vertex AI      | `gemini:`                                | Gemini 3.8 Flash                         | Sim         |
 | Perplexity     | `perplexity:` / `search:`                | Sonar                                    | Nao         |
 | Perplexity     | `reasonSearch:`                          | Sonar Reasoning Pro                      | Nao         |
@@ -76,7 +76,7 @@ apenas admins).
   - `ADMIN_USER_IDS` - [id do seu usuário no telegram](https://core.telegram.org/api/bots/ids#user-ids), para uso dos modelos pagos, aceito lista no formato
     `123456789|987654321`
 - variaveis opcionais, para uso dos diferentes modelos de linguagem:
-  - os modelos da Cloudflare (`deepseek:`, `cloudflareImage:`, fallback de transcrição de áudio) usam o binding `AI` do
+  - os modelos da Cloudflare (`qwen:`, `cloudflareImage:`, fallback de transcrição de áudio) usam o binding `AI` do
     [Workers AI](https://developers.cloudflare.com/workers-ai/configuration/bindings/) declarado no `wrangler.jsonc`, sem api key; por isso só funcionam no
     worker (`deno task dev:worker` ou deploy), não no long polling local
   - `OPENCODE_API_KEY` - api key obrigatória do [OpenCode Go](https://opencode.ai/zen) para uso dos modelos pagos (`/opencode`, `/spark`), restritos a admins

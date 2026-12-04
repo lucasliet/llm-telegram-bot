@@ -19,7 +19,7 @@ export const openRouterModels = {
 
 export const cloudflareModels = {
 	imageModel: '@cf/black-forest-labs/flux-2-klein-9b',
-	textModel: '@cf/deepseek-ai/deepseek-v4.1-flash-1017',
+	textModel: '@cf/qwen/qwen3.8-27b',
 	sttModel: '@cf/openai/whisper-large-v3-turbo',
 };
 
@@ -48,7 +48,7 @@ export const luaModels = {
  */
 export const MODEL_COMMANDS = [
 	'/gpt',
-	'/deepseek',
+	'/qwen',
 	'/zai',
 	'/glm',
 	'/glmflash',
@@ -64,13 +64,6 @@ export const MODEL_COMMANDS = [
  */
 export type ModelCommand = typeof MODEL_COMMANDS[number];
 export const modelCommands = [...MODEL_COMMANDS] as ModelCommand[];
-
-/**
- * Commands that were renamed, mapped to their replacement so preferences already stored keep working
- */
-export const RENAMED_MODEL_COMMANDS: Record<string, ModelCommand> = {
-	'/kimi': '/deepseek',
-};
 
 export const WHITELISTED_MODELS: ModelCommand[] = [
 	'/free',

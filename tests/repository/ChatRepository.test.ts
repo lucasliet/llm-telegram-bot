@@ -100,14 +100,11 @@ Deno.test('ChatRepository', async (t) => {
 		},
 	);
 
-	await t.step('getCurrentModel should follow renamed commands and drop unknown ones', async () => {
+	await t.step('getCurrentModel should return a stored command that is no longer available as is', async () => {
 		resetKv();
 
-		await setCurrentModel(userKey, '/kimi' as never);
-		assertEquals(await getCurrentModel(userKey), '/deepseek');
-
 		await setCurrentModel(userKey, '/removed' as never);
-		assertEquals(await getCurrentModel(userKey), '/free');
+		assertEquals(await getCurrentModel(userKey), '/removed' as never);
 	});
 
 	await t.step('addContentToChatHistory should expire chat history in 30 days', async () => {
