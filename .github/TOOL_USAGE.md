@@ -26,7 +26,7 @@ informações atualizadas. As ferramentas ficam em `src/service/ToolService.ts` 
 - OpenCode Go `src/service/openai/OpencodeService.ts` (`opencode:`, `spark:`)
 - Vertex AI `src/service/openai/VertexAiService.ts` (`gemini:`)
 - Zai `src/service/openai/ZaiService.ts` (`zai:`, `glm:`, `glmflash:`)
-- Cloudflare Workers AI `src/service/openai/CloudFlareService.ts` (`deepseek:`)
+- Cloudflare Workers AI `src/service/openai/CloudFlareService.ts` (`qwen:`)
 - OpenWebUI `src/service/openai/OpenWebUIService.ts` (`pgpt:`, `pgrok:`, `po3:`, `pclaude:`)
 
 Sem ferramentas: OpenRouter (`free:`, o `OpenrouterService` só as habilita quando construído com `supportTools = true`), Perplexity (`perplexity:`,

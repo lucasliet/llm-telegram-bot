@@ -56,7 +56,7 @@ gratuito do OpenRouter.
 
 Apenas `free:` está disponível para todos os usuários; os demais comandos são restritos aos ids em `ADMIN_USER_IDS` (para os outros usuários, qualquer prefixo
 é respondido pelo modelo gratuito). Além dos comandos inline, o modelo usado
-nas mensagens sem prefixo pode ser escolhido pelos botões do `/help` ou digitando `/gpt`, `/deepseek`, `/zai`, `/glm`, `/glmflash`, `/free`, `/opencode`,
+nas mensagens sem prefixo pode ser escolhido pelos botões do `/help` ou digitando `/gpt`, `/qwen`, `/zai`, `/glm`, `/glmflash`, `/free`, `/opencode`,
 `/spark`, `/gemini` ou `/lua`.
 
 Outros comandos: `/start` e `/help` (ajuda e botões), `/currentmodel` (modelo selecionado), `/clear` (apaga o histórico), `/compress` (resume o histórico) e `/usage` (uso do GitHub Copilot,
