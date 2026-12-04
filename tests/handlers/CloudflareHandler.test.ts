@@ -3,6 +3,7 @@ import { spy } from 'mock';
 import '@/service/TelegramService.ts';
 import { handleCloudflare } from '@/handlers/CloudflareHandler.ts';
 import CloudFlareService from '@/service/openai/CloudFlareService.ts';
+import { cloudflareModels } from '@/config/models.ts';
 
 const streamReply = { reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (body: string) => body };
 
@@ -32,7 +33,11 @@ Deno.test('CloudflareHandler', async (t) => {
 		generateTextFromImage: CloudFlareService.prototype.generateTextFromImage,
 		generateImageBinary: CloudFlareService.prototype.generateImageBinary,
 	};
-	const generateText = spy((..._args: unknown[]) => Promise.resolve(streamReply));
+	const usedModels: string[] = [];
+	const generateText = spy(function (this: { model: string }, ..._args: unknown[]) {
+		usedModels.push(this.model);
+		return Promise.resolve(streamReply);
+	});
 	const generateTextFromImage = spy((..._args: unknown[]) => Promise.resolve(streamReply));
 	const generateImageBinary = spy((..._args: unknown[]) => Promise.resolve(new Uint8Array([1, 2, 3])));
 	Object.assign(CloudFlareService.prototype, { generateText, generateTextFromImage, generateImageBinary });
@@ -48,6 +53,19 @@ Deno.test('CloudflareHandler', async (t) => {
 			// Then
 			assertEquals(generateText.calls[0].args, ['user:1', '', 'hello']);
 			assertEquals(ctx.streamReply.calls.length, 1);
+		});
+
+		await t.step('cada comando de chat usa o seu modelo', async () => {
+			// Given
+			usedModels.length = 0;
+
+			// When
+			await handleCloudflare(createCtx('Gemma: hello'));
+			await handleCloudflare(createCtx('qwen: hello'));
+
+			// Then
+			assertEquals(usedModels, [cloudflareModels.textModel, cloudflareModels.qwenModel]);
+			assertEquals(generateText.calls.at(-2)?.args, ['user:1', '', 'hello']);
 		});
 
 		await t.step('prefixo qwen em qualquer caixa é removido do prompt', async () => {
