@@ -1,5 +1,5 @@
 import type { Context } from 'grammy';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest';
 import { setSystemOneBinding } from '@/service/systemone/SystemOneClient.ts';
 import { getSystemOneContext } from '@/service/systemone/SystemOneContext.ts';
 import { FREE_GUARD_BLOCK_REPLY, SILENT_VOICE_REPLY } from '@/service/systemone/TriagePolicy.ts';
@@ -76,7 +76,7 @@ interface Scenario {
 }
 
 let scenario: Scenario;
-let run: ReturnType<typeof vi.fn>;
+let run: Mock<(model: string, inputs: Record<string, unknown>) => Promise<unknown>>;
 
 /**
  * Builds a Clef response answering every requested question; values override the defaults.
@@ -447,8 +447,8 @@ describe('voice messages', () => {
 		expect(mocks.handleCloudflare).toHaveBeenCalledWith(expect.anything(), 'cloudflareImage: um cachorro');
 	});
 
-	test.each([
-		['the download fails', {}, () => mocks.downloadTelegramFile.mockRejectedValue(new Error('net'))],
+	test.each<[string, Record<string, unknown>, () => void]>([
+		['the download fails', {}, () => void mocks.downloadTelegramFile.mockRejectedValue(new Error('net'))],
 		['the audio is too long', { duration: 301 }, () => undefined],
 		['the file is too big', { file_size: 9 * 1024 * 1024 }, () => undefined],
 	])('falls back to the text triage on the transcription when %s', async (_name, overrides, arrange) => {
@@ -472,6 +472,43 @@ describe('voice messages', () => {
 		const ctx = makeCtx({ message: { audio: { ...voice }, text: undefined } });
 		await reply(ctx);
 		expect(ctx.reply).toHaveBeenCalledWith(SILENT_VOICE_REPLY, { reply_to_message_id: 9 });
+	});
+});
+
+describe('edge cases', () => {
+	test('does not read the history for the voice triage when routing is disabled', async () => {
+		process.env.SYSTEM_ONE_DISABLED_FEATURES = 'routing';
+		scenario.clef = { is_speech: { type: 'noul', noul: 0.01 } };
+		const ctx = makeCtx({ message: { voice: { file_id: 'v', duration: 3 }, text: undefined } });
+		await reply(ctx);
+		expect(mocks.getChatHistory).not.toHaveBeenCalled();
+		expect(ctx.reply).toHaveBeenCalledWith(SILENT_VOICE_REPLY, { reply_to_message_id: 9 });
+	});
+
+	test('triages a non-admin voice message as the free model', async () => {
+		scenario.clef = { is_speech: { type: 'noul', noul: 0.9 }, jailbreak: { type: 'noul', noul: 0.1 } };
+		const ctx = makeCtx({
+			userId: USER_ID,
+			message: { voice: { file_id: 'v', duration: 3 }, text: undefined },
+			keys: { userId: USER_ID, userKey: `user:${USER_ID}`, contextMessage: 'oi' },
+		});
+		await reply(ctx);
+		expect(Object.keys((run.mock.calls[0][1] as { questions: ClefQuestions }).questions)).toEqual(['intent', 'jailbreak', 'abuse', 'is_speech']);
+		expect(mocks.handleOpenRouter).toHaveBeenCalledWith(expect.anything(), 'free: oi');
+	});
+
+	test('sends an empty prompt to the handler and skips routing when the message has no text and no caption', async () => {
+		await reply(makeCtx({ keys: { contextMessage: undefined, caption: undefined } }));
+		expect(run).not.toHaveBeenCalled();
+		expect(mocks.handleGithubCopilot).toHaveBeenCalledWith(expect.anything(), 'gpt: ');
+	});
+
+	test('falls back to chat when the attachment route has an empty attachment list', async () => {
+		scenario.clef = intent('extract_from_attachment');
+		const ctx = makeCtx({ keys: { contextMessage: 'o que diz?', photos: [] } });
+		await reply(ctx);
+		expect(ctx.replyInChunks).not.toHaveBeenCalled();
+		expect(mocks.handleGithubCopilot).toHaveBeenCalledWith(expect.anything(), 'gpt: o que diz?');
 	});
 });
 

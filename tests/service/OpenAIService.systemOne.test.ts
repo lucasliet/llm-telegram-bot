@@ -28,10 +28,12 @@ function fakeOpenAi() {
 	return {
 		chat: {
 			completions: {
-				create: vi.fn(() => Promise.resolve({ toReadableStream: () => streamOf(`${JSON.stringify({ choices: [{ delta: { content: 'ola' } }] })}\n`) })),
+				create: vi.fn((..._args: unknown[]) =>
+					Promise.resolve({ toReadableStream: () => streamOf(`${JSON.stringify({ choices: [{ delta: { content: 'ola' } }] })}\n`) }),
+				),
 			},
 		},
-		responses: { create: vi.fn(() => Promise.resolve({ toReadableStream: () => streamOf() })) },
+		responses: { create: vi.fn((..._args: unknown[]) => Promise.resolve({ toReadableStream: () => streamOf() })) },
 	};
 }
 
