@@ -20,23 +20,24 @@ export const myNewProviderModels = {
 };
 ```
 
-Also update `MODEL_COMMANDS` and `WHITELISTED_MODELS` if these are user-facing commands.
+Also update `MODEL_COMMANDS` (and `WHITELISTED_MODELS` only if non-admin users may select it) if these are user-facing commands.
 
 ### 2. Service Layer (`src/service/openai/`)
 
 Extend `OpenAiService` for OpenAI-compatible APIs.
 
 ```typescript
+import process from 'node:process';
 import OpenAi from 'openai';
 import OpenAiService from './OpenAIService.ts';
 
-const API_KEY = Deno.env.get('MY_PROVIDER_API_KEY') as string;
+const getMyProviderApiKey = () => process.env.MY_PROVIDER_API_KEY as string;
 
 export default class MyProviderService extends OpenAiService {
 	public constructor(model: string, maxTokens: number = 131072) {
 		super(
 			new OpenAi({
-				apiKey: API_KEY,
+				apiKey: getMyProviderApiKey(),
 				baseURL: 'https://api.my-provider.com/v1',
 			}),
 			model,
@@ -46,6 +47,9 @@ export default class MyProviderService extends OpenAiService {
 	}
 }
 ```
+
+Read env vars through `process.env` inside a function, never `Deno.env` or at module scope: production runs on Cloudflare Workers, where secrets only exist
+once a request is being handled.
 
 ### 3. Handler Layer (`src/handlers/`)
 
@@ -73,17 +77,23 @@ Export it in `src/handlers/index.ts`.
 
 - Add mapping to `modelHandlers` in `replyTextContent`.
 - Create `callMyProviderModel(ctx: Context, commandMessage?: string): Promise<void>` helper.
+- Add a case to `getServiceForCommand` in `src/util/ServiceFactory.ts`, otherwise `/compress` and `fala:` fall back to OpenRouter for the new command.
 
-### 5. Main Loop (`main.ts`)
+### 5. Bot Routes (`src/app.ts`)
 
-Add `BOT.hears` for command prefixes:
+Add `bot.hears` for command prefixes inside `registerBotCommands`:
 
 ```typescript
-BOT.hears(
+bot.hears(
 	/^(prefixA|prefixB):/gi,
 	(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callMyProviderModel),
 );
 ```
+
+### 6. User-facing Texts
+
+- Add the button and help line in `src/config/KeyboardConfig.ts`.
+- Add the provider row and its env var to `README.md`.
 
 ## Standards
 

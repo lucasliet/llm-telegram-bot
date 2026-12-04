@@ -9,7 +9,7 @@
   - `handlers/`: command and model handlers (suffix `Handler`)
   - `service/`: integrations and orchestration (suffix `Service`)
   - `repository/`: persistence via `KeyValueStore` (Workers KV in production, in-memory locally/tests) (suffix `Repository`)
-  - `adapter/`, `config/`, `prototype/`, `util/`: support modules
+  - `adapter/`, `config/`, `prototype/`, `scripts/`, `util/`: support modules
 - `tests/`: mirrors `src/` with `*.test.ts`
 - `resources/`: prompts and internal docs
 - `deno.json`: tasks, formatting, linting, and **centralized imports** (all external dependencies must be declared here)
@@ -17,12 +17,12 @@
 
 ## Build, Test, and Development Commands
 
-- `deno task dev`: runs `devrun.sh` (loads `.env`, starts with `denon`, sets Telegram webhook).
+- `deno task dev`: runs `devrun.sh` (loads `.env`, starts `main.ts` in long polling with `deno run --watch`, restores the Telegram webhook on exit).
 - `deno task build`: bundles `worker.ts` into `dist/worker.js` (wrangler runs it automatically on `dev:worker`/`deploy`).
 - `deno task deploy`: deploys to Cloudflare Workers (`npx wrangler@4.143.1 deploy`); `deno task dev:worker` runs it locally on workerd.
 - `./run_tests.sh`: full suite + coverage (**run the script directly instead of `deno task test`**).
 - `deno test -A tests/service/TelegramService.test.ts`: run a specific test.
-- `deno fmt 'src/**/*.ts' 'tests/**/*.ts' 'main.ts'`, `deno lint`: format and lint the codebase.
+- `deno fmt 'src/**/*.ts' 'tests/**/*.ts' 'main.ts' 'worker.ts'`, `deno lint`: format and lint the codebase.
 - **IMPORTANTE:** NÃO rode `deno fmt` sem argumentos. O formatter do Deno reformata arquivos `.md`, `.json` e `.yml` de forma indesejada. Use sempre globs para
   formatar apenas código-fonte TypeScript.
 
@@ -50,8 +50,8 @@
 - Read env vars via `process.env` (`import process from 'node:process'`), never `Deno.*` APIs in `src/`: production runs on Workers with `nodejs_compat`.
 - Never commit secrets. Store provider keys and tokens in `.env` (e.g., `BOT_TOKEN`, `SERVER_URL`, `ADMIN_USER_IDS`, provider API keys).
 - Validate inputs and sanitize outputs when interacting with external providers.
-- **Never read env var values into context** - only check if they are filled. Use `$VAR` directly in bash commands or `Deno.env.get("VAR")` in code to avoid
-  exposing secrets in AI context. Example: `echo ${VAR:-"vazia"}` shows only status, not the actual value.
+- **Never read env var values into context** - only check if they are filled. Use `$VAR` directly in bash commands or `process.env.VAR` in code to avoid
+  exposing secrets in AI context. Example: `echo ${VAR:+preenchida}` prints only whether it is set, not the actual value.
 
 ## Code Conventions
 
