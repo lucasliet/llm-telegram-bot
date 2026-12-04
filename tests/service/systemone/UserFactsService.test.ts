@@ -104,21 +104,29 @@ describe('extractUserFacts', () => {
 		);
 		await extractUserFacts(history, now);
 		const lines = (run.mock.calls[0][1].state as string).split('\n').slice(1);
-		const entries = (run.mock.calls[0][1].state as string).split('\nUser: ').length;
-		expect(entries).toBeGreaterThan(1);
+		expect(lines.filter((line) => /^(User|Assistant): /.test(line))).toHaveLength(16);
+		expect(lines).toHaveLength(17);
+		expect((run.mock.calls[0][1].state as string).split('\n')[0]).toBe('Today: 2026-12-04');
 		expect(lines.some((line) => line.startsWith('User: aaaa') && line.length === 'User: '.length + 1500 && line.endsWith('…'))).toBe(true);
 		expect(run.mock.calls[0][1].state).not.toContain('sys');
 		expect(run.mock.calls[0][1].state).toContain('User: parte\ndois');
 		expect(run.mock.calls[0][1].state).not.toContain('pergunta 1\n');
 	});
 
-	test('caps the total state at 24000 characters', async () => {
+	test('drops the oldest entries first when the state exceeds 24000 characters', async () => {
 		run.mockResolvedValue(response({}));
-		const history: History = Array.from({ length: 16 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x'.repeat(1700) }) as History[number]);
+		const history: History = Array.from(
+			{ length: 16 },
+			(_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `${i}${'x'.repeat(1699)}` }) as History[number],
+		);
 		await extractUserFacts(history, now);
 		const state = run.mock.calls[0][1].state as string;
-		expect(state.length).toBe(24_000);
-		expect(state.endsWith('…')).toBe(true);
+		const lines = state.split('\n');
+		expect(state.length).toBeLessThanOrEqual(24_000);
+		expect(lines[0]).toBe('Today: 2026-12-04');
+		expect(lines.length).toBeLessThan(17);
+		expect(lines.at(-1)).toBe(`Assistant: ${`15${'x'.repeat(1699)}`.slice(0, 1499)}…`);
+		expect(lines[1]).not.toContain('User: 0x');
 	});
 
 	test('returns null without calling when the history has no text', async () => {

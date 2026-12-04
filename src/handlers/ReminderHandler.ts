@@ -98,7 +98,8 @@ export async function handleListReminders(ctx: Context): Promise<void> {
 	}
 	const keyboard = new InlineKeyboard();
 	const lines = reminders.map((reminder, index) => {
-		keyboard.text(`Cancelar ${index + 1}: ${shorten(reminder.text, BUTTON_TEXT_CHARS)}`, `${REMINDER_CANCEL_CALLBACK_PREFIX}${reminder.id}`).row();
+		if (index > 0) keyboard.row();
+		keyboard.text(`Cancelar ${index + 1}: ${shorten(reminder.text, BUTTON_TEXT_CHARS)}`, `${REMINDER_CANCEL_CALLBACK_PREFIX}${reminder.id}`);
 		return `${index + 1}. ${formatReminderWhen(reminder.dueAt, reminder.timeZone)}: ${reminder.text} (${reminder.id})`;
 	});
 	await ctx.reply(`⏰ Seus lembretes:\n${lines.join('\n')}`, { reply_markup: keyboard });

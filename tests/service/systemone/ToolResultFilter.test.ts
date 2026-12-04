@@ -6,6 +6,8 @@ import {
 	filterToolResult,
 	GUARDED_TOOLS,
 	INJECTION_WARNING,
+	LARGE_STATE_CLEF_TIMEOUT_MS,
+	SNIPPET_TIME_BUDGET_MS,
 	type ToolResultFilterInput,
 } from '@/service/systemone/ToolResultFilter.ts';
 
@@ -89,10 +91,10 @@ test('short results skip Clef entirely', async () => {
 });
 
 test('short results are still checked when over the context budget', async () => {
-	const fake = install({ relevant: 0.9, injection: 0.1 }, () => ({ items: ['trecho'] }));
+	const fake = install({ relevant: 0.9, injection: 0.1 }, () => ({ items: ['xxx'] }));
 	const outcome = await filterToolResult(input({ resultText: 'x'.repeat(100), overContextBudget: true }));
 	expect(clefCalls(fake)).toHaveLength(1);
-	expect(outcome).toEqual({ kind: 'snippets', result: { _system_one: 'snippets', snippets: ['trecho'], _original_size: 100 } });
+	expect(outcome).toEqual({ kind: 'snippets', result: { _system_one: 'snippets', snippets: ['xxx'], _original_size: 100 } });
 });
 
 test('sends the expected Clef questions, state and flash selector for a guarded tool', async () => {
@@ -157,9 +159,9 @@ test('relevance exactly 0.15 is not irrelevant', async () => {
 });
 
 test('over budget never returns irrelevant and goes to snippets', async () => {
-	install({ relevant: 0.01, injection: 0.1 }, () => ({ items: ['s1'] }));
+	install({ relevant: 0.01, injection: 0.1 }, () => ({ items: ['aaa'] }));
 	const outcome = await filterToolResult(input({ overContextBudget: true }));
-	expect(outcome).toEqual({ kind: 'snippets', result: { _system_one: 'snippets', snippets: ['s1'], _original_size: 1000 } });
+	expect(outcome).toEqual({ kind: 'snippets', result: { _system_one: 'snippets', snippets: ['aaa'], _original_size: 1000 } });
 });
 
 test('over budget with empty snippets is unchanged', async () => {
@@ -168,9 +170,9 @@ test('over budget with empty snippets is unchanged', async () => {
 });
 
 test('long results (> 12000) go to snippets, 12000 exactly does not', async () => {
-	const fake = install({ relevant: 0.9, injection: 0.1 }, () => ({ items: ['trecho útil'] }));
+	const fake = install({ relevant: 0.9, injection: 0.1 }, () => ({ items: ['ccc'] }));
 	const long = await filterToolResult(input({ resultText: 'c'.repeat(12_001) }));
-	expect(long).toEqual({ kind: 'snippets', result: { _system_one: 'snippets', snippets: ['trecho útil'], _original_size: 12_001 } });
+	expect(long).toEqual({ kind: 'snippets', result: { _system_one: 'snippets', snippets: ['ccc'], _original_size: 12_001 } });
 	expect(clairicCalls(fake)).toHaveLength(1);
 	const edge = await filterToolResult(input({ resultText: 'c'.repeat(12_000) }));
 	expect(edge).toEqual({ kind: 'unchanged' });
@@ -183,9 +185,9 @@ test('long result with a failing Clairic stays unchanged', async () => {
 });
 
 test('injection at 0.8 with snippets returns snippets plus the warning', async () => {
-	install({ relevant: 0.9, injection: 0.8 }, () => ({ items: ['seguro'] }));
+	install({ relevant: 0.9, injection: 0.8 }, () => ({ items: ['aaa'] }));
 	const outcome = await filterToolResult(input());
-	expect(outcome).toEqual({ kind: 'snippets', result: { _system_one: 'snippets', snippets: ['seguro'], _original_size: 1000, _warning: INJECTION_WARNING } });
+	expect(outcome).toEqual({ kind: 'snippets', result: { _system_one: 'snippets', snippets: ['aaa'], _original_size: 1000, _warning: INJECTION_WARNING } });
 });
 
 test('injection just below 0.8 is not flagged', async () => {
@@ -204,7 +206,7 @@ test('injection with empty snippets returns flagged with the first 1500 chars', 
 });
 
 test('injection wins over irrelevance', async () => {
-	install({ relevant: 0.01, injection: 0.9 }, () => ({ items: ['x'] }));
+	install({ relevant: 0.01, injection: 0.9 }, () => ({ items: ['a'] }));
 	expect((await filterToolResult(input())).kind).toBe('snippets');
 });
 
@@ -260,7 +262,7 @@ test('extractRelevantSnippets sends the exact clairic request', async () => {
 });
 
 test('extractRelevantSnippets sends at most 4 sequential chunks of 100k', async () => {
-	const fake = install({}, (call) => ({ items: [`s${call}`] }));
+	const fake = install({}, (call) => ({ items: ['f'.repeat(call + 1)] }));
 	const text = Array.from({ length: 5 }, () => 'f'.repeat(100_000)).join('');
 	const snippets = await extractRelevantSnippets('q', text);
 	expect(clairicCalls(fake)).toHaveLength(4);
@@ -268,17 +270,17 @@ test('extractRelevantSnippets sends at most 4 sequential chunks of 100k', async 
 	expect(states[0]).toContain('part 1/4');
 	expect(states[3]).toContain('part 4/4');
 	for (const state of states) expect(state.length).toBeLessThanOrEqual(100_000 + 100);
-	expect(snippets).toEqual(['s0', 's1', 's2', 's3']);
+	expect(snippets).toEqual(['f', 'ff', 'fff', 'ffff']);
 });
 
 test('extractRelevantSnippets drops low confidence items, dedupes and skips failed chunks', async () => {
-	install({}, (call) => (call === 0 ? { items: ['bom', 'ruim', 'bom'], confidences: [0.9, 0.4, 0.9] } : call === 1 ? null : { items: ['final'] }));
+	install({}, (call) => (call === 0 ? { items: ['ggg', 'hhh', 'ggg'], confidences: [0.9, 0.4, 0.9] } : call === 1 ? null : { items: ['iii'] }));
 	const text = `${'g'.repeat(99_000)}\n\n${'h'.repeat(99_000)}\n\n${'i'.repeat(99_000)}`;
-	expect(await extractRelevantSnippets('q', text)).toEqual(['bom', 'final']);
+	expect(await extractRelevantSnippets('q', text)).toEqual(['ggg', 'iii']);
 });
 
 test('extractRelevantSnippets caps at 16 snippets', async () => {
-	install({}, () => ({ items: Array.from({ length: 8 }, (_, i) => `x${Math.random()}${i}`) }));
+	install({}, (call) => ({ items: Array.from({ length: 8 }, (_, i) => 'j'.repeat(call * 8 + i + 1)) }));
 	const text = Array.from({ length: 4 }, () => 'j'.repeat(100_000)).join('');
 	const snippets = await extractRelevantSnippets('q', text);
 	expect(snippets).toHaveLength(16);
@@ -286,13 +288,13 @@ test('extractRelevantSnippets caps at 16 snippets', async () => {
 
 test('extractRelevantSnippets caps total characters at 12000', async () => {
 	install({}, () => ({ items: ['k'.repeat(5000), 'l'.repeat(5000), 'm'.repeat(5000)] }));
-	const snippets = await extractRelevantSnippets('q', 'texto');
+	const snippets = await extractRelevantSnippets('q', `${'k'.repeat(5000)}${'l'.repeat(5000)}${'m'.repeat(5000)}`);
 	expect(snippets).toEqual(['k'.repeat(5000), 'l'.repeat(5000)]);
 });
 
 test('extractRelevantSnippets truncates a single oversized first snippet', async () => {
 	install({}, () => ({ items: ['n'.repeat(20_000)] }));
-	const snippets = await extractRelevantSnippets('q', 'texto');
+	const snippets = await extractRelevantSnippets('q', 'n'.repeat(20_000));
 	expect(snippets).toHaveLength(1);
 	expect(snippets[0]).toHaveLength(12_000);
 	expect(snippets[0].endsWith('…')).toBe(true);
@@ -306,4 +308,53 @@ test('extractRelevantSnippets returns [] without binding, on empty text, and whe
 	install({}, () => null);
 	expect(await extractRelevantSnippets('q', 'texto')).toEqual([]);
 	expect(await extractRelevantSnippets('q', undefined as unknown as string)).toEqual([]);
+});
+
+test('extractRelevantSnippets includes the tool name in the Clairic state and omits it when undefined', async () => {
+	const fake = install({}, () => ({ items: [] }));
+	await extractRelevantSnippets('q', 'texto', 'search_tavily');
+	await extractRelevantSnippets('q', 'texto');
+	const states = clairicCalls(fake).map((call) => (call[1] as Record<string, string>).state);
+	expect(states[0]).toBe('Question: q\n\nTool result (search_tavily, part 1/1):\ntexto');
+	expect(states[1]).toBe('Question: q\n\nTool result (part 1/1):\ntexto');
+});
+
+test('filterToolResult passes the tool name to the snippet extraction', async () => {
+	const fake = install({ relevant: 0.9, injection: 0.1 }, () => ({ items: ['aaa'] }));
+	await filterToolResult(input({ overContextBudget: true }));
+	expect((clairicCalls(fake)[0][1] as Record<string, string>).state).toContain('Tool result (fetch, part 1/1):');
+});
+
+test('extractRelevantSnippets dedupes snippets across chunks', async () => {
+	install({}, (call) => ({ items: call === 0 ? ['g'.repeat(5)] : ['g'.repeat(5), 'h'.repeat(5)] }));
+	const text = `${'g'.repeat(99_000)}\n\n${'h'.repeat(99_000)}`;
+	expect(await extractRelevantSnippets('q', text)).toEqual(['ggggg', 'hhhhh']);
+});
+
+test('extractRelevantSnippets rejects snippets that are not verbatim substrings', async () => {
+	install({}, () => ({ items: ['inventado', 'conteúdo', 'outro texto'] }));
+	expect(await extractRelevantSnippets('q', 'conteúdo real')).toEqual(['conteúdo']);
+});
+
+test('uses a larger Clef timeout only for states handled by the full clef model', async () => {
+	install({ relevant: 0.9, injection: 0.1 });
+	const timeouts = () => vi.mocked(globalThis.setTimeout).mock.calls.map((call) => call[1]);
+	const spy = vi.spyOn(globalThis, 'setTimeout');
+	await filterToolResult(input({ resultText: 'a'.repeat(60_001) }));
+	expect(timeouts()).toContain(LARGE_STATE_CLEF_TIMEOUT_MS);
+	spy.mockClear();
+	await filterToolResult(input({ resultText: 'a'.repeat(60_000) }));
+	expect(timeouts()).not.toContain(LARGE_STATE_CLEF_TIMEOUT_MS);
+});
+
+test('extractRelevantSnippets stops starting chunks once the time budget is exhausted', async () => {
+	let clock = 1_000;
+	vi.spyOn(Date, 'now').mockImplementation(() => clock);
+	const fake = install({}, (call) => {
+		clock += SNIPPET_TIME_BUDGET_MS;
+		return { items: ['f'.repeat(call + 1)] };
+	});
+	const text = Array.from({ length: 3 }, () => 'f'.repeat(100_000)).join('');
+	expect(await extractRelevantSnippets('q', text)).toEqual(['f']);
+	expect(clairicCalls(fake)).toHaveLength(1);
 });
