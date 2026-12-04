@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   test:
-    name: Verify (lint, types, tests, bundle)
+    name: Verify (lint, types, tests, coverage, bundle)
     runs-on: ubuntu-latest
 
     steps:
@@ -30,8 +30,16 @@ jobs:
       - name: Check types
         run: npm run typecheck
 
-      - name: Run tests
-        run: npm test
+      - name: Run tests with coverage
+        run: npm run test:coverage
+
+      - name: Upload coverage to Coveralls
+        if: always()
+        uses: coverallsapp/github-action@v2
+        with:
+          file: coverage/lcov.info
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
 
       - name: Bundle worker
         run: npm run build

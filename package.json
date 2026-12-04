@@ -15,7 +15,7 @@
 		"lint": "biome check",
 		"typecheck": "wrangler types && tsc --noEmit",
 		"test": "vitest run",
-		"verify": "npm run lint && npm run typecheck && npm test && npm run build",
+		"verify": "npm run lint && npm run typecheck && npm run test:coverage && npm run build",
 		"webhook": "tsx --env-file-if-exists=.env scripts/register-webhook.ts",
 		"copilot-login": "tsx --env-file-if-exists=.env scripts/copilot-login.ts",
 		"test:coverage": "vitest run --coverage"
