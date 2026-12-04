@@ -43,7 +43,7 @@ class CloudFlareService extends OpenAiService {
 	}
 
 	/**
-	 * Generate text from images, always inlining them as base64 so the Telegram file URL (which holds the bot token) never leaves the worker.
+	 * Generate text from images, inlining them as base64 because Workers AI should not be handed Telegram file URLs, which hold the bot token.
 	 * @param userKey - User identifier for chat history
 	 * @param quote - Optional quote to include in context
 	 * @param photosUrl - Promises resolving to the photo URLs
@@ -74,7 +74,11 @@ class CloudFlareService extends OpenAiService {
 
 		const { image } = await getWorkersAi().run(imageModel, {
 			multipart: { body: multipart.body, contentType: multipart.headers.get('content-type') },
-		}) as { image: string };
+		}) as { image?: string };
+
+		if (!image) {
+			throw new Error('O modelo de imagem da Cloudflare não retornou nenhuma imagem');
+		}
 
 		return decodeBase64(image);
 	}

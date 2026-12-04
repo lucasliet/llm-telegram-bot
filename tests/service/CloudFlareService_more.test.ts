@@ -1,4 +1,5 @@
 import { assertEquals, assertRejects } from 'asserts';
+import type OpenAi from 'openai';
 import { setWorkersAi, type WorkersAiBinding } from '@/config/WorkersAi.ts';
 import { cloudflareModels } from '@/config/models.ts';
 import CloudFlareService from '@/service/openai/CloudFlareService.ts';
@@ -94,6 +95,51 @@ Deno.test('CloudFlareService', async (t) => {
 			assertEquals(calls[0].model, cloudflareModels.imageModel);
 			assertEquals(form.get('prompt'), 'a tree');
 			assertEquals(new TextDecoder().decode(bytes), 'png');
+		});
+
+		await t.step('generateImageBinary falha quando o modelo não devolve imagem', async () => {
+			// Given
+			useFakeWorkersAi({});
+
+			// When / Then
+			await assertRejects(() => new CloudFlareService().generateImageBinary('a tree'), Error, 'não retornou nenhuma imagem');
+		});
+
+		await t.step('chat completion sem stream devolve o JSON do binding', async () => {
+			// Given
+			const completion = { choices: [{ index: 0, message: { role: 'assistant', content: 'resumo' } }] };
+			const calls = useFakeWorkersAi(completion);
+			const service = new CloudFlareService() as unknown as { openai: OpenAi };
+
+			// When
+			const response = await service.openai.chat.completions.create({
+				model: cloudflareModels.textModel,
+				messages: [{ role: 'user', content: 'resuma' }],
+			});
+
+			// Then
+			assertEquals(response.choices[0].message.content, 'resumo');
+			assertEquals(calls[0].inputs.stream, undefined);
+		});
+
+		await t.step('generateTextFromImage envia as fotos em base64 em vez da URL do Telegram', async () => {
+			// Given
+			const calls = useFakeWorkersAi(() => chatCompletionStream(['uma foto']));
+			const originalFetch = globalThis.fetch;
+			globalThis.fetch = () => Promise.resolve(new Response(new Uint8Array([1, 2])));
+
+			try {
+				// When
+				const photoUrl = Promise.resolve('https://api.telegram.org/file/bot123:test/photos/a.jpg');
+				await new CloudFlareService().generateTextFromImage('user:cf-vision', '', [photoUrl], 'descreva');
+
+				// Then
+				const [text, image] = calls[0].inputs.messages.at(-1).content;
+				assertEquals(text, { type: 'text', text: 'descreva' });
+				assertEquals(image, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AQI=' } });
+			} finally {
+				globalThis.fetch = originalFetch;
+			}
 		});
 
 		await t.step('transcribeAudio envia o áudio em base64 e devolve o texto', async () => {

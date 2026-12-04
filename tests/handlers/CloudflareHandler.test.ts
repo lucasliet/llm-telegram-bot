@@ -7,19 +7,22 @@ import CloudFlareService from '@/service/openai/CloudFlareService.ts';
 const streamReply = { reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (body: string) => body };
 
 /**
- * Build a fake Telegram context for a text message, optionally carrying photos.
- * @param text - Message text
+ * Build a fake Telegram context for a text message, or for a photo message captioned with the text.
+ * @param text - Message text, or caption when photos are given
  * @param photos - Photos attached to the message
  * @returns Fake context
  */
 function createCtx(text: string, photos?: unknown[]): any {
+	const message = photos ? { message_id: 10, caption: text } : { message_id: 10, text };
 	return {
 		replyWithPhoto: spy(() => Promise.resolve()),
 		replyWithQuote: spy(() => Promise.resolve()),
 		streamReply: spy(() => Promise.resolve()),
-		extractContextKeys: spy(() => Promise.resolve({ userKey: 'user:1', contextMessage: text, photos, caption: undefined, quote: undefined })),
+		extractContextKeys: spy(() =>
+			Promise.resolve({ userKey: 'user:1', contextMessage: photos ? undefined : text, photos, caption: photos ? text : undefined, quote: undefined })
+		),
 		api: { getFile: () => Promise.resolve({ file_path: 'photos/a.jpg' }) },
-		message: { message_id: 10, text },
+		message,
 	};
 }
 
@@ -47,16 +50,37 @@ Deno.test('CloudflareHandler', async (t) => {
 			assertEquals(ctx.streamReply.calls.length, 1);
 		});
 
-		await t.step('mensagem com foto usa o caminho de visão', async () => {
+		await t.step('prefixo deepseek em qualquer caixa é removido do prompt', async () => {
 			// Given
-			const ctx = createCtx('deepseek: o que é isso?', [{ file_id: 'f1' }]);
+			const ctx = createCtx('DeepSeek: hello');
 
 			// When
 			await handleCloudflare(ctx);
 
 			// Then
-			assertEquals(generateTextFromImage.calls.length, 1);
-			assertEquals(generateTextFromImage.calls[0].args[3], 'o que é isso?');
+			assertEquals(generateText.calls.at(-1)?.args, ['user:1', '', 'hello']);
+		});
+
+		await t.step('foto sem legenda usa o prompt padrão de imagem', async () => {
+			// Given
+			const ctx = createCtx('', [{ file_id: 'f1' }]);
+
+			// When
+			await handleCloudflare(ctx, 'deepseek: ');
+
+			// Then
+			assertEquals(generateTextFromImage.calls.at(-1)?.args[3], 'descreva a imagem');
+		});
+
+		await t.step('mensagem com foto usa o caminho de visão', async () => {
+			// Given
+			const ctx = createCtx('Deepseek: o que é isso?', [{ file_id: 'f1' }]);
+
+			// When
+			await handleCloudflare(ctx);
+
+			// Then
+			assertEquals(generateTextFromImage.calls.at(-1)?.args[3], 'o que é isso?');
 			assertEquals(ctx.streamReply.calls.length, 1);
 		});
 

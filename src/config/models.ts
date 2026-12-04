@@ -65,6 +65,13 @@ export const MODEL_COMMANDS = [
 export type ModelCommand = typeof MODEL_COMMANDS[number];
 export const modelCommands = [...MODEL_COMMANDS] as ModelCommand[];
 
+/**
+ * Commands that were renamed, mapped to their replacement so preferences already stored keep working
+ */
+export const RENAMED_MODEL_COMMANDS: Record<string, ModelCommand> = {
+	'/kimi': '/deepseek',
+};
+
 export const WHITELISTED_MODELS: ModelCommand[] = [
 	'/free',
 ];

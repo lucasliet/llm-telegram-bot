@@ -3,10 +3,12 @@ import { InputFile } from 'grammy-types';
 import CloudFlareService from '@/service/openai/CloudFlareService.ts';
 import { createVisionHandler, replyWithNothingToProcess } from './HandlerUtils.ts';
 
+const CHAT_COMMAND = 'deepseek';
+const CHAT_COMMAND_PATTERN = /^deepseek:/i;
 const IMAGE_COMMAND_PATTERN = /^(cloudflareimage|image):\s*/i;
 
 const handleCloudflareChat = createVisionHandler({
-	defaultCommand: 'deepseek',
+	defaultCommand: CHAT_COMMAND,
 	createService: () => new CloudFlareService(),
 });
 
@@ -27,7 +29,8 @@ async function replyWithGeneratedImage(ctx: Context, prompt: string): Promise<vo
 }
 
 /**
- * Handles requests for Cloudflare Workers AI models: image generation commands, otherwise chat (text or photos)
+ * Handles requests for Cloudflare Workers AI models: image generation commands, otherwise chat (text or photos).
+ * The chat prefix is matched in any letter case and handed over in lower case, the form the chat handler strips.
  * @param ctx - Telegram context
  * @param commandMessage - Optional command message override
  */
@@ -41,5 +44,5 @@ export function handleCloudflare(
 		return replyWithGeneratedImage(ctx, message.replace(IMAGE_COMMAND_PATTERN, '').trim());
 	}
 
-	return handleCloudflareChat(ctx, commandMessage);
+	return handleCloudflareChat(ctx, message.replace(CHAT_COMMAND_PATTERN, `${CHAT_COMMAND}:`) || undefined);
 }
