@@ -7,8 +7,7 @@ const adminCommandButtons = [
 	[['Modelo Atual', '/currentmodel']],
 	[
 		['Openrouter Free', '/free'],
-		['Opencode Mimo', '/opencode'],
-		['Opencode Spark', '/spark'],
+		['DeepSeek V4.1 Flash', '/deepseek'],
 	],
 	[
 		['Gemini 3.8 Flash', '/gemini'],
