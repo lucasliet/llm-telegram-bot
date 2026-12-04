@@ -57,7 +57,7 @@ function registerBotCommands(bot: Bot<MyContext>) {
 	});
 
 	bot.hears(
-		/^(deepseek|cloudflareImage):/gi,
+		/^(qwen|cloudflareImage):/gi,
 		(ctx) => TelegramService.callAdminModel(ctx, TelegramService.callCloudflareModel),
 	);
 	bot.hears(

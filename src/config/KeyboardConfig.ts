@@ -7,7 +7,7 @@ const adminCommandButtons = [
 	[['Modelo Atual', '/currentmodel']],
 	[
 		['Openrouter Free', '/free'],
-		['DeepSeek V4.1 Flash', '/deepseek'],
+		['Qwen 3.8 27B', '/qwen'],
 	],
 	[
 		['Gemini 3.8 Flash', '/gemini'],
@@ -43,7 +43,7 @@ export const userKeyboard = InlineKeyboard.from(
 export const adminHelpMessage = `*Comandos inline*:
 \\- \`cloudflareImage:\` mensagem \\- Gera imagens com __FLUX\\.2 klein__
 \\- \`gptImage:\` mensagem \\- Gera imagens com __DALL\\-e__
-\\- \`deepseek:\` mensagem \\- Faz uma pergunta usando o modelo __DeepSeek V4\\.1 Flash__ pela __Cloudflare__
+\\- \`qwen:\` mensagem \\- Faz uma pergunta usando o modelo __Qwen 3\\.8 27B__ pela __Cloudflare__
 \\- \`gpt:\` mensagem \\- Gera texto com __GPT 5 mini__ pelo __Copilot__
 \\- \`free:\` mensagem \\- Faz uma pergunta usando o modelo gratuito do *OpenRouter*
 \\- \`opencode:\` mensagem \\- Faz uma pergunta usando o __MiMo V2\\.6 Flash__ pelo __OpenCode Go__

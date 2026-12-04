@@ -33,6 +33,14 @@ const getAdminUserIds = () =>
 		.map((id) => parseInt(id));
 
 /**
+ * Builds the reply for a stored model preference that no longer exists, listing the commands that select a valid one
+ * @param model - Model command stored for the user
+ */
+function buildUnavailableModelMessage(model: string): string {
+	return `O modelo selecionado (${model}) não está mais disponível. Escolha outro enviando um destes comandos: ${modelCommands.join(', ')}`;
+}
+
+/**
  * Service for handling Telegram bot interactions
  */
 export default {
@@ -209,7 +217,7 @@ Interações Premium:
 
 		const modelHandlers: Record<ModelCommand, () => Promise<void>> = {
 			'/gpt': () => handleGithubCopilot(ctx, `gpt: ${promptText ?? ''}`),
-			'/deepseek': () => handleCloudflare(ctx, `deepseek: ${promptText ?? ''}`),
+			'/qwen': () => handleCloudflare(ctx, `qwen: ${promptText ?? ''}`),
 			'/gemini': () => handleVertex(ctx, `gemini: ${promptText ?? ''}`),
 			'/zai': () => handleZai(ctx, `zai: ${promptText ?? ''}`),
 			'/glm': () => handleZai(ctx, `glm: ${promptText ?? ''}`),
@@ -226,7 +234,7 @@ Interações Premium:
 		if (handler) {
 			await handler();
 		} else {
-			await ctx.reply('Modelo de inteligência não encontrado.', {
+			await ctx.reply(buildUnavailableModelMessage(currentModel), {
 				reply_to_message_id: ctx.message?.message_id,
 			});
 		}
