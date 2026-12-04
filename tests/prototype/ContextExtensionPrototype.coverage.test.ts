@@ -84,7 +84,7 @@ describe('replyInChunks', () => {
 			}),
 		});
 		await proto.replyInChunks.call(ctx, 'a'.repeat(4093) + 'b'.repeat(10));
-		expect(sent).toEqual(['a'.repeat(4093) + '...', 'b'.repeat(10)]);
+		expect(sent).toEqual([`${'a'.repeat(4093)}...`, 'b'.repeat(10)]);
 	});
 
 	test('falls back to plain text and warns when markdown reply fails', async () => {
@@ -134,7 +134,7 @@ describe('streamReply', () => {
 		expect(onComplete).toHaveBeenCalledWith('A<think>x</think>B');
 	});
 
-	test('splits mid-stream when the sanitized result exceeds 4093 chars and continues recursively', async () => {
+	test('splits mid-stream when the sanitized result exceeds 4093 chars and sends the first part', async () => {
 		const ctx = makeCtx();
 		const onComplete = vi.fn();
 		const reader = readerOf(['a'.repeat(4000), 'b'.repeat(200), 'c']);
@@ -142,19 +142,29 @@ describe('streamReply', () => {
 
 		const edits = ctx.api.editMessageText.mock.calls.map((c: unknown[]) => c[2] as string);
 		// first message finalized at exactly 4093 chars (no ellipsis)
-		expect(edits).toContain('a'.repeat(4000) + 'b'.repeat(93));
-		expect(onComplete.mock.calls[0][0]).toBe('a'.repeat(4000) + 'b'.repeat(93));
-		// second pass starts with the remainder (overflow + chunk) and completes
-		expect(onComplete.mock.calls[1][0]).toBe('b'.repeat(107) + 'b'.repeat(200) + 'c');
+		expect(edits).toContain(`${'a'.repeat(4000)}${'b'.repeat(93)}`);
+		expect(onComplete.mock.calls[0][0]).toBe(`${'a'.repeat(4000)}${'b'.repeat(93)}`);
 		expect(onComplete).toHaveBeenCalledTimes(2);
 		expect(ctx.reply.mock.calls.map((c: unknown[]) => c[0])).toEqual(['processando...', 'processando...']);
 	});
 
-	test('long final result is truncated with ... and remainder is sent in chunks', async () => {
+	// SUSPECTED BUG (src/prototype/ContextExtensionPrototype.ts:122): the overflowing chunk is appended twice
+	// (result.substring(4093) + chunk, while result already contains chunk). Desired behaviour is asserted; test.fails
+	// documents the defect and will start failing (prompting removal of .fails) once src is fixed.
+	test.fails('mid-stream split does not duplicate the overflowing chunk', async () => {
 		const ctx = makeCtx();
 		const onComplete = vi.fn();
-		const reader = readerOf(['<think>' + 'z'.repeat(5000) + '</think>' + 'q'.repeat(100)]);
-		// strip happens at the length check, so result ends short: use a case that stays long after sanitizing
+		const input = `${'a'.repeat(4000)}${'b'.repeat(200)}c`;
+		await proto.streamReply.call(ctx, { reader: readerOf(['a'.repeat(4000), 'b'.repeat(200), 'c']), onComplete });
+
+		expect(onComplete.mock.calls[1][0]).toBe(`${'b'.repeat(107)}c`);
+		expect(onComplete.mock.calls[0][0] + onComplete.mock.calls[1][0]).toBe(input);
+	});
+
+	test('strips thinking blocks mid-stream when the raw result exceeds 4093 chars', async () => {
+		const ctx = makeCtx();
+		const onComplete = vi.fn();
+		const reader = readerOf([`<think>${'z'.repeat(5000)}</think>${'q'.repeat(100)}`]);
 		await proto.streamReply.call(ctx, { reader, onComplete });
 		expect(ctx.api.editMessageText).toHaveBeenLastCalledWith(7, 99, 'q'.repeat(100), { parse_mode: 'Markdown' });
 		expect(onComplete).toHaveBeenCalledTimes(1);
@@ -163,9 +173,9 @@ describe('streamReply', () => {
 	test('final result longer than 4093 (from lastResult) edits truncated text and replies the rest', async () => {
 		const ctx = makeCtx();
 		const onComplete = vi.fn();
-		const full = 'm'.repeat(4093) + 'tail';
+		const full = `${'m'.repeat(4093)}tail`;
 		await proto.streamReply.call(ctx, { reader: readerOf([]), onComplete }, full);
-		expect(ctx.api.editMessageText).toHaveBeenLastCalledWith(7, 99, 'm'.repeat(4093) + '...', { parse_mode: 'Markdown' });
+		expect(ctx.api.editMessageText).toHaveBeenLastCalledWith(7, 99, `${'m'.repeat(4093)}...`, { parse_mode: 'Markdown' });
 		expect(ctx.reply).toHaveBeenLastCalledWith('tail', { reply_to_message_id: 10, parse_mode: 'Markdown' });
 		expect(onComplete).toHaveBeenCalledWith(full);
 	});

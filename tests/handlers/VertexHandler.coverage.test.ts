@@ -5,8 +5,16 @@ import { handleVertex } from '@/handlers/VertexHandler.ts';
 import VertexAiService from '@/service/openai/VertexAiService.ts';
 import { mockEnv } from '../test_helpers.ts';
 
+const envKeys = ['VERTEX_CREDENTIALS_BASE64', 'VERTEX_PROJECT_ID'];
+const savedEnv: Record<string, string | undefined> = {};
+for (const k of envKeys) savedEnv[k] = process.env[k];
+
 afterEach(() => {
 	vi.restoreAllMocks();
+	for (const k of envKeys) {
+		if (savedEnv[k] === undefined) delete process.env[k];
+		else process.env[k] = savedEnv[k];
+	}
 });
 
 test('handleVertex usa o modelo gemini flash e faz stream da resposta', async () => {

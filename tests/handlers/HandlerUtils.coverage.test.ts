@@ -115,6 +115,14 @@ describe('createTextOnlyHandler', () => {
 		expect(ctx.streamReply).toHaveBeenCalledWith('R');
 	});
 
+	// Known bug: command is lowercased but the prefix replace is case-sensitive, so 'X:' stays in the prompt.
+	test.fails('prefixo em maiúsculas deveria ser removido do prompt (bug conhecido)', async () => {
+		const service: any = { generateText: vi.fn(() => Promise.resolve('R')) };
+		const handler = createTextOnlyHandler({ modelMap: { x: 'mx' }, createService: () => service });
+		await handler(createCtx({ contextMessage: 'X: hello' }));
+		expect(service.generateText.mock.calls[0][2]).not.toContain('X:');
+	});
+
 	test('foto com legenda não é suportada', async () => {
 		const createService = vi.fn();
 		const handler = createTextOnlyHandler({ createService });
@@ -147,6 +155,14 @@ describe('createHybridHandler', () => {
 		expect(service.generateImage).toHaveBeenCalledWith(' a cat');
 		expect(ctx.replyWithPhoto).toHaveBeenCalledWith('http://img');
 		expect(service.generateText).not.toHaveBeenCalled();
+	});
+
+	// Known bug: same case-sensitive prefix replace as the other handlers.
+	test.fails('prefixo de imagem em maiúsculas deveria ser removido (bug conhecido)', async () => {
+		const service = makeService();
+		const handler = createHybridHandler({ imageCommands: ['img'], createService: () => service });
+		await handler(createCtx({ contextMessage: 'IMG: a cat' }));
+		expect(service.generateImage.mock.calls[0][0]).not.toContain('IMG:');
 	});
 
 	test('outro comando gera texto em stream', async () => {

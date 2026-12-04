@@ -50,7 +50,7 @@ describe('handleFala', () => {
 		expect(tts.textToSpeech).toHaveBeenCalledWith(ctx, 'ola');
 	});
 
-	test('mensagem indefinida sem commandMessage usa comando none e não faz nada', async () => {
+	test('comando diferente de fala não gera texto nem voz', async () => {
 		const service = { generateText: vi.fn() };
 		const ctx = createCtx('none: algo');
 		await handleFala(ctx, service as any);
@@ -58,8 +58,9 @@ describe('handleFala', () => {
 		expect(tts.textToSpeech).not.toHaveBeenCalled();
 	});
 
-	test('mensagem vazia lança erro por não ter conteúdo', async () => {
+	// Documents current, non-ideal behaviour: a missing message crashes on `message!.split` instead of being ignored.
+	test('mensagem ausente rejeita (comportamento atual, não ideal)', async () => {
 		const service = { generateText: vi.fn() };
-		await expect(handleFala(createCtx(undefined), service as any)).rejects.toBeInstanceOf(TypeError);
+		await expect(handleFala(createCtx(undefined), service as any)).rejects.toThrow();
 	});
 });

@@ -7,6 +7,7 @@ import { downloadTelegramFile, FileUtils, transcribeAudio } from '@/util/FileUti
 
 afterEach(() => {
 	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
 });
 
 describe('FileUtils', () => {
@@ -19,7 +20,6 @@ describe('FileUtils', () => {
 
 		expect(urls).toEqual(['https://api.telegram.org/file/botTKN/photos/a.jpg', 'https://api.telegram.org/file/botTKN/photos/b.jpg']);
 		expect(getFile.mock.calls).toEqual([['a'], ['b']]);
-		vi.unstubAllEnvs();
 	});
 
 	test('downloadTelegramFile fetches the url and returns bytes', async () => {
