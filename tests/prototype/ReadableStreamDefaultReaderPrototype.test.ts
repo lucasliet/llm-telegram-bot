@@ -1,4 +1,4 @@
-import { assertEquals } from 'asserts';
+import { expect, test } from 'vitest';
 import '../../src/prototype/ReadableStreamDefaultReaderPrototype.ts';
 
 /**
@@ -17,8 +17,8 @@ function createReader(chunks: string[]) {
 	return stream.getReader();
 }
 
-Deno.test('ReadableStreamDefaultReader.prototype.text concatenates chunks', async () => {
+test('ReadableStreamDefaultReader.prototype.text concatenates chunks', async () => {
 	const reader = createReader(['hello', ' ', 'world']);
 	const text = await (reader as any).text();
-	assertEquals(text, 'hello world');
+	expect(text).toBe('hello world');
 });

@@ -1,6 +1,5 @@
 .DS_Store
 *.lcov
-deno.lock
 temp_*
 /coverage/**
 *.log
@@ -11,3 +10,6 @@ temp_*
 dist
 .wrangler
 .env
+.dev.vars
+node_modules
+worker-configuration.d.ts

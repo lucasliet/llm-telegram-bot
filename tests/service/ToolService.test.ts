@@ -1,4 +1,6 @@
-import { assertEquals, assertThrows } from 'asserts';
+import process from 'node:process';
+import { expect, test } from 'vitest';
+import { mockEnv } from '../test_helpers.ts';
 import ToolService from '../../src/service/ToolService.ts';
 
 /**
@@ -11,9 +13,21 @@ function mockFetchSequence(responses: Response[]) {
 	return (..._args: any[]) => Promise.resolve(responses[i++]);
 }
 
-Deno.test('ToolService.schemas exposes tools list', () => {
+/**
+ * Puts the Tavily API key back to the value it had before a test changed it.
+ * @param value - Original value, or undefined when it was not set.
+ */
+function restoreTavilyApiKey(value: string | undefined): void {
+	if (value === undefined) {
+		delete process.env.TAVILY_API_KEY;
+	} else {
+		mockEnv({ TAVILY_API_KEY: value });
+	}
+}
+
+test('ToolService.schemas exposes tools list', () => {
 	const ok = Array.isArray(ToolService.schemas) && ToolService.schemas.length > 0;
-	assertEquals(ok, true);
+	expect(ok).toBe(true);
 });
 
 for (
@@ -24,37 +38,37 @@ for (
 		{ text: '\uFEFFHello', encoded: '77u/SGVsbG8=' },
 	]
 ) {
-	Deno.test(`ToolService Base64 tools encode and decode ${JSON.stringify(text)}`, () => {
+	test(`ToolService Base64 tools encode and decode ${JSON.stringify(text)}`, () => {
 		const encode = ToolService.tools.get('base64_encode')!.fn;
 		const decode = ToolService.tools.get('base64_decode')!.fn;
 
 		const encodedResult = encode({ text });
 		const decodedResult = decode({ text: encoded });
 
-		assertEquals(encodedResult, encoded);
-		assertEquals(decodedResult, text);
+		expect(encodedResult).toEqual(encoded);
+		expect(decodedResult).toEqual(text);
 	});
 }
 
 for (const text of ['!!!', 'A', '/w==']) {
-	Deno.test(`ToolService base64_decode rejects invalid Base64 or UTF-8 ${text}`, () => {
+	test(`ToolService base64_decode rejects invalid Base64 or UTF-8 ${text}`, () => {
 		const decode = ToolService.tools.get('base64_decode')!.fn;
 
-		assertThrows(() => decode({ text }), Error, 'Invalid Base64 or UTF-8 text');
+		expect(() => decode({ text })).toThrow('Invalid Base64 or UTF-8 text');
 	});
 }
 
 for (const name of ['base64_encode', 'base64_decode']) {
-	Deno.test(`ToolService exposes ${name} in Chat Completions and Responses schemas`, () => {
+	test(`ToolService exposes ${name} in Chat Completions and Responses schemas`, () => {
 		const chatSchema = ToolService.schemas.find((schema) => schema.type === 'function' && schema.function.name === name);
 		const responsesSchema = ToolService.responsesSchemas.find((schema) => schema.type === 'function' && schema.name === name);
 
-		assertEquals(chatSchema?.type, 'function');
-		assertEquals(responsesSchema?.type, 'function');
+		expect(chatSchema?.type).toBe('function');
+		expect(responsesSchema?.type).toBe('function');
 	});
 }
 
-Deno.test('ToolService search_searx returns mapped results', async () => {
+test('ToolService search_searx returns mapped results', async () => {
 	const json = {
 		results: [
 			{
@@ -83,14 +97,14 @@ Deno.test('ToolService search_searx returns mapped results', async () => {
 			num_results: number;
 		}) => Promise<any[]>;
 		const res = await fn({ query: 'q', num_results: 1 });
-		assertEquals(res.length, 1);
-		assertEquals(res[0].title, 'A');
+		expect(res.length).toBe(1);
+		expect(res[0].title).toBe('A');
 	} finally {
 		globalThis.fetch = original;
 	}
 });
 
-Deno.test(
+test(
 	'ToolService fetch returns plain text and parses HTML body',
 	async () => {
 		const html = '<html><body><div>Hello</div><script>bad()</script></body></html>';
@@ -106,14 +120,14 @@ Deno.test(
 				url: string;
 			}) => Promise<string>;
 			const res = await fn({ url: 'https://example.com' });
-			assertEquals(res.includes('Hello'), true);
+			expect(res.includes('Hello')).toBe(true);
 		} finally {
 			globalThis.fetch = original;
 		}
 	},
 );
 
-Deno.test(
+test(
 	'ToolService transcript_yt parses captions and returns segments',
 	async () => {
 		const watchHtml = '{"INNERTUBE_API_KEY":"k"}';
@@ -139,14 +153,14 @@ Deno.test(
 				preferredLanguages?: string[];
 			}) => Promise<any>;
 			const segments = await fn({ videoUrl: 'https://youtu.be/aaaaaaaaaaa' });
-			assertEquals(Array.isArray(segments) && segments.length > 0, true);
+			expect(Array.isArray(segments) && segments.length > 0).toBe(true);
 		} finally {
 			globalThis.fetch = original;
 		}
 	},
 );
 
-Deno.test(
+test(
 	'ToolService transcript_yt returns null for invalid URL',
 	async () => {
 		const fn = (ToolService as any).tools.get('transcript_yt').fn as (args: {
@@ -154,11 +168,11 @@ Deno.test(
 			preferredLanguages?: string[];
 		}) => Promise<any>;
 		const res = await fn({ videoUrl: 'https://example.com' });
-		assertEquals(res, null);
+		expect(res).toBe(null);
 	},
 );
 
-Deno.test('ToolService transcript_yt accepts live URL format', async () => {
+test('ToolService transcript_yt accepts live URL format', async () => {
 	const watchHtml = '{"INNERTUBE_API_KEY":"k"}';
 	const innertube = {
 		playabilityStatus: { status: 'OK' },
@@ -184,13 +198,13 @@ Deno.test('ToolService transcript_yt accepts live URL format', async () => {
 		const segments = await fn({
 			videoUrl: 'https://www.youtube.com/live/aaaaaaaaaaa',
 		});
-		assertEquals(Array.isArray(segments) && segments.length > 0, true);
+		expect(Array.isArray(segments) && segments.length > 0).toBe(true);
 	} finally {
 		globalThis.fetch = original;
 	}
 });
 
-Deno.test('ToolService transcript_yt honors preferredLanguages', async () => {
+test('ToolService transcript_yt honors preferredLanguages', async () => {
 	const watchHtml = '{"INNERTUBE_API_KEY":"k"}';
 	const innertube = {
 		playabilityStatus: { status: 'OK' },
@@ -220,13 +234,13 @@ Deno.test('ToolService transcript_yt honors preferredLanguages', async () => {
 			videoUrl: 'https://youtu.be/aaaaaaaaaaa',
 			preferredLanguages: ['pt'],
 		});
-		assertEquals(Array.isArray(res) && res.length > 0, true);
+		expect(Array.isArray(res) && res.length > 0).toBe(true);
 	} finally {
 		globalThis.fetch = original;
 	}
 });
 
-Deno.test('ToolService search_tavily returns mapped results', async () => {
+test('ToolService search_tavily returns mapped results', async () => {
 	const json = {
 		results: [
 			{
@@ -238,9 +252,9 @@ Deno.test('ToolService search_tavily returns mapped results', async () => {
 		],
 	};
 	const originalFetch = globalThis.fetch;
-	const originalEnv = Deno.env.get;
+	const originalApiKey = process.env.TAVILY_API_KEY;
 	try {
-		Deno.env.get = (k: string) => (k === 'TAVILY_API_KEY' ? 'key' : originalEnv(k)) as any;
+		mockEnv({ TAVILY_API_KEY: 'key' });
 		globalThis.fetch = mockFetchSequence([
 			new Response(JSON.stringify(json), { status: 200 }),
 		]) as any;
@@ -251,18 +265,18 @@ Deno.test('ToolService search_tavily returns mapped results', async () => {
 		}) => Promise<any[]>;
 
 		const res = await fn({ query: 'q', max_results: 1 });
-		assertEquals(res.length, 1);
-		assertEquals(res[0].title, 'Tavily Result');
+		expect(res.length).toBe(1);
+		expect(res[0].title).toBe('Tavily Result');
 	} finally {
 		globalThis.fetch = originalFetch;
-		Deno.env.get = originalEnv;
+		restoreTavilyApiKey(originalApiKey);
 	}
 });
 
-Deno.test('ToolService search_tavily throws without API key', async () => {
-	const originalEnv = Deno.env.get;
+test('ToolService search_tavily throws without API key', async () => {
+	const originalApiKey = process.env.TAVILY_API_KEY;
 	try {
-		Deno.env.get = (_k: string) => undefined as any;
+		delete process.env.TAVILY_API_KEY;
 		const fn = (ToolService as any).tools.get('search_tavily').fn;
 		let threw = false;
 		try {
@@ -270,39 +284,38 @@ Deno.test('ToolService search_tavily throws without API key', async () => {
 		} catch {
 			threw = true;
 		}
-		assertEquals(threw, true);
+		expect(threw).toBe(true);
 	} finally {
-		Deno.env.get = originalEnv;
+		restoreTavilyApiKey(originalApiKey);
 	}
 });
 
-Deno.test('ToolService current_date returns ISO string', async () => {
+test('ToolService current_date returns ISO string', async () => {
 	const fn = (ToolService as any).tools.get('current_date').fn as (
 		args: Record<string, never>,
 	) => Promise<string>;
 	const res = await fn({} as never);
-	assertEquals(typeof res, 'string');
-	// Check if it's a valid date
-	assertEquals(!isNaN(Date.parse(res)), true);
+	expect(typeof res).toBe('string');
+	expect(!isNaN(Date.parse(res))).toBe(true);
 });
 
-Deno.test('ToolService calculator evaluates simple expression', async () => {
+test('ToolService calculator evaluates simple expression', async () => {
 	const fn = (ToolService as any).tools.get('calculator').fn as (args: {
 		expression: string;
 	}) => Promise<string>;
 	const res = await fn({ expression: '2 + 2' });
-	assertEquals(res, '4');
+	expect(res).toBe('4');
 });
 
-Deno.test('ToolService calculator evaluates complex expression', async () => {
+test('ToolService calculator evaluates complex expression', async () => {
 	const fn = (ToolService as any).tools.get('calculator').fn as (args: {
 		expression: string;
 	}) => Promise<string>;
 	const res = await fn({ expression: '(10 / 2) * 3 - 5' });
-	assertEquals(res, '10');
+	expect(res).toBe('10');
 });
 
-Deno.test('ToolService calculator throws on invalid characters', async () => {
+test('ToolService calculator throws on invalid characters', async () => {
 	const fn = (ToolService as any).tools.get('calculator').fn as (args: {
 		expression: string;
 	}) => Promise<string>;
@@ -312,5 +325,5 @@ Deno.test('ToolService calculator throws on invalid characters', async () => {
 	} catch {
 		threw = true;
 	}
-	assertEquals(threw, true);
+	expect(threw).toBe(true);
 });

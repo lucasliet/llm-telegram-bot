@@ -1,16 +1,19 @@
-import { assertEquals } from 'asserts';
-Deno.test(
+import process from 'node:process';
+import { expect, test } from 'vitest';
+import { mockEnv } from '../test_helpers.ts';
+
+test(
 	'Instantiate OpenAI-related service classes constructors',
 	async () => {
-		const env = Deno.env.get;
-		Deno.env.get = (k: string) =>
-			(({
-				GEMINI_API_KEY: 'g',
-				OPENWEBUI_API_KEY: 'o',
-				OPENROUTER_API_KEY: 'r',
-				PERPLEXITY_API_KEY: 'p',
-				COPILOT_GITHUB_TOKEN: 'c',
-			})[k] || env(k)) as any;
+		const apiKeys = {
+			GEMINI_API_KEY: 'g',
+			OPENWEBUI_API_KEY: 'o',
+			OPENROUTER_API_KEY: 'r',
+			PERPLEXITY_API_KEY: 'p',
+			COPILOT_GITHUB_TOKEN: 'c',
+		};
+		const originalEnv = { ...process.env };
+		mockEnv(apiKeys);
 		try {
 			const Gemini = (await import('../../src/service/openai/GeminiService.ts'))
 				.default;
@@ -40,15 +43,21 @@ Deno.test(
 			const cf = new (Cloudflare as any)();
 			const oc = new (Opencode as any)();
 
-			assertEquals(typeof g, 'object');
-			assertEquals(typeof w, 'object');
-			assertEquals(typeof r, 'object');
-			assertEquals(typeof p, 'object');
-			assertEquals(typeof c, 'object');
-			assertEquals(typeof cf, 'object');
-			assertEquals(typeof oc, 'object');
+			expect(typeof g).toBe('object');
+			expect(typeof w).toBe('object');
+			expect(typeof r).toBe('object');
+			expect(typeof p).toBe('object');
+			expect(typeof c).toBe('object');
+			expect(typeof cf).toBe('object');
+			expect(typeof oc).toBe('object');
 		} finally {
-			Deno.env.get = env;
+			for (const name of Object.keys(apiKeys)) {
+				if (originalEnv[name] === undefined) {
+					delete process.env[name];
+				} else {
+					process.env[name] = originalEnv[name];
+				}
+			}
 		}
 	},
 );

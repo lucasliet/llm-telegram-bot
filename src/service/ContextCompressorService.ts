@@ -1,8 +1,12 @@
-import OpenAi from 'openai';
+import type OpenAi from 'openai';
 import { estimateTokens, shouldCompress } from '@/util/TokenEstimator.ts';
 
 interface TextGenerationService {
-	generateText(userKey: string, quote: string, prompt: string): Promise<{
+	generateText(
+		userKey: string,
+		quote: string,
+		prompt: string,
+	): Promise<{
 		reader: ReadableStreamDefaultReader<Uint8Array>;
 		responseMap?: (body: string) => string;
 	}>;
@@ -81,19 +85,13 @@ Summary (in Portuguese):`;
 	 * Formats the history array into a readable text format for compression.
 	 */
 	private static formatHistory(history: OpenAi.ChatCompletionMessageParam[]): string {
-		return history
-			.map((msg) => `${msg.role}: ${typeof msg.content === 'string' ? msg.content : ''}`)
-			.join('\n\n');
+		return history.map((msg) => `${msg.role}: ${typeof msg.content === 'string' ? msg.content : ''}`).join('\n\n');
 	}
 
 	/**
 	 * Reads a stream response and returns the full text.
 	 */
-	private static async readStreamResponse(
-		service: TextGenerationService,
-		prompt: string,
-		userKey: string,
-	): Promise<string> {
+	private static async readStreamResponse(service: TextGenerationService, prompt: string, userKey: string): Promise<string> {
 		const { reader, responseMap } = await service.generateText(userKey, '', prompt);
 
 		let fullText = '';

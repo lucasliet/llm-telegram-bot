@@ -1,0 +1,42 @@
+{
+	"name": "llm-telegram-bot",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"dev": "tsx watch --env-file-if-exists=.env src/main.ts",
+		"dev:worker": "wrangler dev",
+		"deploy": "wrangler deploy",
+		"types": "wrangler types",
+		"build": "wrangler deploy --dry-run --outdir dist",
+		"format": "biome check --write",
+		"lint": "biome check",
+		"typecheck": "wrangler types && tsc --noEmit",
+		"test": "vitest run",
+		"verify": "npm run lint && npm run typecheck && npm test && npm run build",
+		"webhook": "tsx --env-file-if-exists=.env scripts/register-webhook.ts",
+		"copilot-login": "tsx --env-file-if-exists=.env scripts/copilot-login.ts"
+	},
+	"dependencies": {
+		"@grammyjs/auto-chat-action": "^0.1.1",
+		"@lucasliet/textcompress": "npm:@jsr/lucasliet__textcompress@^3.0.4",
+		"@std/encoding": "npm:@jsr/std__encoding@^1.0.11",
+		"@std/path": "npm:@jsr/std__path@^1.1.6",
+		"fast-xml-parser": "^5.12.1",
+		"grammy": "^1.48.0",
+		"hono": "^4.13.23",
+		"node-html-parser": "^7.0.1",
+		"openai": "^5.16.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.10",
+		"@cloudflare/vitest-plugin": "^1.10.3",
+		"@types/node": "^22.20.7",
+		"tsx": "^4.23.15",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2",
+		"wrangler": "^4.171.0"
+	}
+}

@@ -1,44 +1,41 @@
-import { assertEquals } from 'asserts';
+import { expect, test } from 'vitest';
 import { escapeMarkdownV1, toTelegramMarkdown } from '@/util/MarkdownUtils.ts';
 
-Deno.test('toTelegramMarkdown - converts bold', () => {
+test('toTelegramMarkdown - converts bold', () => {
 	const input = 'Hello **world**!';
 	const expected = 'Hello *world*!';
-	assertEquals(toTelegramMarkdown(input), expected);
+	expect(toTelegramMarkdown(input)).toEqual(expected);
 });
 
-Deno.test('toTelegramMarkdown - converts lists', () => {
+test('toTelegramMarkdown - converts lists', () => {
 	const input = '* Item 1\n* Item 2';
 	const expected = '• Item 1\n• Item 2';
-	assertEquals(toTelegramMarkdown(input), expected);
+	expect(toTelegramMarkdown(input)).toEqual(expected);
 });
 
-Deno.test('toTelegramMarkdown - converts complex mixed content', () => {
+test('toTelegramMarkdown - converts complex mixed content', () => {
 	const input = 'Start\n* List **bold** item\nEnd';
 	const expected = 'Start\n• List *bold* item\nEnd';
-	assertEquals(toTelegramMarkdown(input), expected);
+	expect(toTelegramMarkdown(input)).toEqual(expected);
 });
 
-Deno.test('toTelegramMarkdown - handles indented lists', () => {
+test('toTelegramMarkdown - handles indented lists', () => {
 	const input = '  * Indented item';
 	const expected = '• Indented item';
-	assertEquals(toTelegramMarkdown(input), expected);
+	expect(toTelegramMarkdown(input)).toEqual(expected);
 });
 
-Deno.test('toTelegramMarkdown - preserves code blocks', () => {
-	// Simple check - code blocks often contain * or ** which might get replaced if regex is too aggressive
-	// Ideally we should NOT replace inside code blocks, but for now we accept that ** inside code might change
-	// unless we parse blocks.
-	// Our regex `\*\*(.*?)\*\*` is greedy/lazy correctly? `.*?` is lazy.
+/**
+ * Known limitation of the regex-only approach: `**` inside inline code is still rewritten, because code spans are not parsed.
+ */
+test('toTelegramMarkdown - preserves code blocks', () => {
 	const input = '`code with **bold**`';
-	// Current implementation WILL replace inside code. This is a known limitation of regex-only approach.
-	// But it's safer than crashing.
 	const expected = '`code with *bold*`';
-	assertEquals(toTelegramMarkdown(input), expected);
+	expect(toTelegramMarkdown(input)).toEqual(expected);
 });
 
-Deno.test('escapeMarkdownV1 - escapes special characters', () => {
+test('escapeMarkdownV1 - escapes special characters', () => {
 	const input = 'snake_case *bold* `code` [link]';
 	const expected = 'snake\\_case \\*bold\\* \\`code\\` \\[link]';
-	assertEquals(escapeMarkdownV1(input), expected);
+	expect(escapeMarkdownV1(input)).toEqual(expected);
 });

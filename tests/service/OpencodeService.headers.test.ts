@@ -1,45 +1,45 @@
-import { assertEquals, assertMatch, assertNotEquals } from 'asserts';
+import { expect, test, vi } from 'vitest';
 import { buildOpencodeHeaders, newOpencodeOperationId, OPENCODE_SESSION_HEADER, OPENCODE_USER_AGENT } from '../../src/service/openai/OpencodeService.ts';
 import { opencodeModels } from '../../src/config/models.ts';
 
-Deno.test('buildOpencodeHeaders identifies client and operation', () => {
+test('buildOpencodeHeaders identifies client and operation', () => {
 	const headers = buildOpencodeHeaders('op-123');
-	assertEquals(headers['User-Agent'], OPENCODE_USER_AGENT);
-	assertEquals(headers[OPENCODE_SESSION_HEADER], 'op-123');
+	expect(headers['User-Agent']).toEqual(OPENCODE_USER_AGENT);
+	expect(headers[OPENCODE_SESSION_HEADER]).toBe('op-123');
 });
 
-Deno.test('newOpencodeOperationId generates unique ids', () => {
+test('newOpencodeOperationId generates unique ids', () => {
 	const first = newOpencodeOperationId();
 	const second = newOpencodeOperationId();
-	assertMatch(first, /^[0-9a-f-]{36}$/i);
-	assertNotEquals(first, second);
+	expect(first).toMatch(/^[0-9a-f-]{36}$/i);
+	expect(first).not.toBe(second);
 });
 
-Deno.test('OpencodeService defaults to the Go mimo model', async () => {
+test('OpencodeService defaults to the Go mimo model', async () => {
 	const { default: OpencodeService } = await import('../../src/service/openai/OpencodeService.ts');
 	const service = new OpencodeService() as any;
-	assertEquals(service.model, opencodeModels.mimo);
+	expect(service.model).toEqual(opencodeModels.mimo);
 });
 
-Deno.test('OpencodeService sends User-Agent and x-opencode-session', async () => {
+test('OpencodeService sends User-Agent and x-opencode-session', async () => {
 	const { default: OpencodeService } = await import('../../src/service/openai/OpencodeService.ts');
 	const service = new OpencodeService('mimo-v2.6-flash', 'fixed-operation-id') as any;
 	const defaultHeaders = service.openai._options.defaultHeaders;
-	assertEquals(defaultHeaders['User-Agent'], OPENCODE_USER_AGENT);
-	assertEquals(defaultHeaders[OPENCODE_SESSION_HEADER], 'fixed-operation-id');
-	assertEquals(service.getOperationId(), 'fixed-operation-id');
+	expect(defaultHeaders['User-Agent']).toEqual(OPENCODE_USER_AGENT);
+	expect(defaultHeaders[OPENCODE_SESSION_HEADER]).toBe('fixed-operation-id');
+	expect(service.getOperationId()).toBe('fixed-operation-id');
 });
 
-Deno.test('OpencodeService.setOperationId reapplies headers', async () => {
+test('OpencodeService.setOperationId reapplies headers', async () => {
 	const { default: OpencodeService } = await import('../../src/service/openai/OpencodeService.ts');
 	const service = new OpencodeService('mimo-v2.6-flash', 'op-1') as any;
 	service.setOperationId('op-2');
 	const defaultHeaders = service.openai._options.defaultHeaders;
-	assertEquals(defaultHeaders[OPENCODE_SESSION_HEADER], 'op-2');
-	assertEquals(service.getOperationId(), 'op-2');
+	expect(defaultHeaders[OPENCODE_SESSION_HEADER]).toBe('op-2');
+	expect(service.getOperationId()).toBe('op-2');
 });
 
-Deno.test('OpencodeService.generateText reuses the stable in-memory session', async () => {
+test('OpencodeService.generateText reuses the stable in-memory session', async () => {
 	const OpenAiService = (await import('../../src/service/openai/OpenAIService.ts')).default;
 	const original = OpenAiService.prototype.generateText;
 	(OpenAiService.prototype as any).generateText = function () {
@@ -51,31 +51,27 @@ Deno.test('OpencodeService.generateText reuses the stable in-memory session', as
 		await service.generateText('user:1', '', 'hi');
 		const after = service.getOperationId();
 		const second = new OpencodeService('mimo-v2.6-flash') as any;
-		assertEquals(after, second.getOperationId());
+		expect(after).toEqual(second.getOperationId());
 		const defaultHeaders = service.openai._options.defaultHeaders;
-		assertEquals(defaultHeaders['User-Agent'], OPENCODE_USER_AGENT);
-		assertEquals(defaultHeaders[OPENCODE_SESSION_HEADER], after);
+		expect(defaultHeaders['User-Agent']).toEqual(OPENCODE_USER_AGENT);
+		expect(defaultHeaders[OPENCODE_SESSION_HEADER]).toEqual(after);
 	} finally {
 		OpenAiService.prototype.generateText = original;
 	}
 });
 
-Deno.test('OpencodeService does not generate random values when the module is imported', async () => {
-	const originalRandomUUID = crypto.randomUUID;
-	let randomCalls = 0;
-	crypto.randomUUID = () => {
-		randomCalls++;
-		return originalRandomUUID.call(crypto);
-	};
+test('OpencodeService does not generate random values when the module is imported', async () => {
+	const randomUUID = vi.spyOn(crypto, 'randomUUID');
+	vi.resetModules();
 
 	try {
-		const freshModule = await import('../../src/service/openai/OpencodeService.ts?global-scope-check');
+		const freshModule = await import('../../src/service/openai/OpencodeService.ts');
 
-		assertEquals(randomCalls, 0);
+		expect(randomUUID).toHaveBeenCalledTimes(0);
 		const service = new freshModule.default();
-		assertEquals(randomCalls, 1);
-		assertEquals(new freshModule.default().getOperationId(), service.getOperationId());
+		expect(randomUUID).toHaveBeenCalledTimes(1);
+		expect(new freshModule.default().getOperationId()).toBe(service.getOperationId());
 	} finally {
-		crypto.randomUUID = originalRandomUUID;
+		randomUUID.mockRestore();
 	}
 });

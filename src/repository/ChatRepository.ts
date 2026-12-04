@@ -1,6 +1,6 @@
-import { compressObject, decompressObject } from 'textcompress';
-import OpenAI from 'openai';
-import { ModelCommand } from '@/config/models.ts';
+import { compressObject, decompressObject } from '@lucasliet/textcompress';
+import type OpenAI from 'openai';
+import type { ModelCommand } from '@/config/models.ts';
 import { getKeyValueStore } from '@/repository/KeyValueStore.ts';
 
 const THIRTY_DAYS_IN_MILLIS = 60 * 60 * 24 * 1000 * 30;
@@ -41,11 +41,7 @@ export async function addContentToChatHistory(
 	modelPrompt: string,
 	userKey: string,
 ): Promise<void> {
-	history = [
-		...history,
-		{ role: 'user', content: userPrompt },
-		{ role: 'assistant', content: modelPrompt },
-	];
+	history = [...history, { role: 'user', content: userPrompt }, { role: 'assistant', content: modelPrompt }];
 
 	await saveHistoryToStorage(history, userKey);
 }

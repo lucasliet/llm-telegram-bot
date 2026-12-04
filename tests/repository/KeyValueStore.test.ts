@@ -1,4 +1,4 @@
-import { assertEquals } from 'asserts';
+import { describe, expect, test } from 'vitest';
 import { CloudflareKeyValueStore, InMemoryKeyValueStore, KVNamespaceBinding } from '@/repository/KeyValueStore.ts';
 
 class FakeKVNamespace implements KVNamespaceBinding {
@@ -22,8 +22,8 @@ class FakeKVNamespace implements KVNamespaceBinding {
 	}
 }
 
-Deno.test('InMemoryKeyValueStore', async (t) => {
-	await t.step('retorna null para chave inexistente', async () => {
+describe('InMemoryKeyValueStore', () => {
+	test('retorna null para chave inexistente', async () => {
 		// Given
 		const store = new InMemoryKeyValueStore();
 
@@ -31,10 +31,10 @@ Deno.test('InMemoryKeyValueStore', async (t) => {
 		const value = await store.get('missing');
 
 		// Then
-		assertEquals(value, null);
+		expect(value).toBe(null);
 	});
 
-	await t.step('armazena cópia defensiva do valor', async () => {
+	test('armazena cópia defensiva do valor', async () => {
 		// Given
 		const store = new InMemoryKeyValueStore();
 		const original = { triedModels: ['a'] };
@@ -45,10 +45,10 @@ Deno.test('InMemoryKeyValueStore', async (t) => {
 		const value = await store.get<{ triedModels: string[] }>('state');
 
 		// Then
-		assertEquals(value, { triedModels: ['a'] });
+		expect(value).toEqual({ triedModels: ['a'] });
 	});
 
-	await t.step('descarta valor expirado', async () => {
+	test('descarta valor expirado', async () => {
 		// Given
 		const store = new InMemoryKeyValueStore();
 		await store.set('session', { ok: true }, { expiresAt: new Date(Date.now() - 1000) });
@@ -57,10 +57,10 @@ Deno.test('InMemoryKeyValueStore', async (t) => {
 		const value = await store.get('session');
 
 		// Then
-		assertEquals(value, null);
+		expect(value).toBe(null);
 	});
 
-	await t.step('remove chave com delete', async () => {
+	test('remove chave com delete', async () => {
 		// Given
 		const store = new InMemoryKeyValueStore();
 		await store.set('state', { ok: true });
@@ -69,12 +69,12 @@ Deno.test('InMemoryKeyValueStore', async (t) => {
 		await store.delete('state');
 
 		// Then
-		assertEquals(await store.get('state'), null);
+		expect(await store.get('state')).toBe(null);
 	});
 });
 
-Deno.test('CloudflareKeyValueStore', async (t) => {
-	await t.step('serializa e lê valores como JSON', async () => {
+describe('CloudflareKeyValueStore', () => {
+	test('serializa e lê valores como JSON', async () => {
 		// Given
 		const namespace = new FakeKVNamespace();
 		const store = new CloudflareKeyValueStore(namespace);
@@ -83,11 +83,11 @@ Deno.test('CloudflareKeyValueStore', async (t) => {
 		await store.set('state', { currentModel: 'x', triedModels: [] });
 
 		// Then
-		assertEquals(namespace.values.get('state'), '{"currentModel":"x","triedModels":[]}');
-		assertEquals(await store.get('state'), { currentModel: 'x', triedModels: [] });
+		expect(namespace.values.get('state')).toBe('{"currentModel":"x","triedModels":[]}');
+		expect(await store.get('state')).toEqual({ currentModel: 'x', triedModels: [] });
 	});
 
-	await t.step('retorna null para chave inexistente', async () => {
+	test('retorna null para chave inexistente', async () => {
 		// Given
 		const store = new CloudflareKeyValueStore(new FakeKVNamespace());
 
@@ -95,10 +95,10 @@ Deno.test('CloudflareKeyValueStore', async (t) => {
 		const value = await store.get('missing');
 
 		// Then
-		assertEquals(value, null);
+		expect(value).toBe(null);
 	});
 
-	await t.step('converte expiração para segundos epoch', async () => {
+	test('converte expiração para segundos epoch', async () => {
 		// Given
 		const namespace = new FakeKVNamespace();
 		const store = new CloudflareKeyValueStore(namespace);
@@ -107,10 +107,10 @@ Deno.test('CloudflareKeyValueStore', async (t) => {
 		await store.set('session', { ok: true }, { expiresAt: new Date('2030-01-01T00:00:00.500Z') });
 
 		// Then
-		assertEquals(namespace.putOptions.get('session'), { expiration: 1893456000 });
+		expect(namespace.putOptions.get('session')).toEqual({ expiration: 1893456000 });
 	});
 
-	await t.step('remove chave com delete', async () => {
+	test('remove chave com delete', async () => {
 		// Given
 		const namespace = new FakeKVNamespace();
 		const store = new CloudflareKeyValueStore(namespace);
@@ -120,6 +120,6 @@ Deno.test('CloudflareKeyValueStore', async (t) => {
 		await store.delete('state');
 
 		// Then
-		assertEquals(namespace.values.has('state'), false);
+		expect(namespace.values.has('state')).toBe(false);
 	});
 });

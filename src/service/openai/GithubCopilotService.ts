@@ -1,7 +1,7 @@
 import process from 'node:process';
 import OpenAi from 'openai';
+import type { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
 import OpenAiService from './OpenAIService.ts';
-import { StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
 
 const getCopilotGithubToken = () => process.env.COPILOT_GITHUB_TOKEN as string;
 
@@ -54,7 +54,7 @@ class TokenManager {
 			throw new Error(`Failed to get Copilot token: ${response.status} ${response.statusText}`);
 		}
 
-		const data = await response.json();
+		const data = (await response.json()) as { token?: string; expires_at?: number };
 
 		if (!data?.token) {
 			this.cache = null;
@@ -80,10 +80,10 @@ class TokenManager {
 
 	private buildAuthHeaders(githubToken: string): Record<string, string> {
 		return {
-			'Authorization': `token ${githubToken}`,
+			Authorization: `token ${githubToken}`,
 			'Editor-Version': 'vscode/1.95.0',
 			'User-Agent': 'GitHubCopilotChat/0.22.4',
-			'Accept': 'application/json',
+			Accept: 'application/json',
 		};
 	}
 }
@@ -120,28 +120,13 @@ export default class GithubCopilotService extends OpenAiService {
 		}
 	}
 
-	override async generateText(
-		userKey: string,
-		quote: string = '',
-		prompt: string,
-	): Promise<StreamReplyResponse> {
+	override async generateText(userKey: string, quote: string = '', prompt: string): Promise<StreamReplyResponse> {
 		await this.ensureAuthenticated();
 		return super.generateText(userKey, quote, prompt);
 	}
 
-	override async generateTextFromImage(
-		userKey: string,
-		quote: string | undefined,
-		photosUrl: Promise<string>[],
-		prompt: string,
-	): Promise<StreamReplyResponse> {
+	override async generateTextFromImage(userKey: string, quote: string | undefined, photosUrl: Promise<string>[], prompt: string): Promise<StreamReplyResponse> {
 		await this.ensureAuthenticated();
-		return super.generateTextFromImage(
-			userKey,
-			quote,
-			photosUrl,
-			prompt,
-			true,
-		);
+		return super.generateTextFromImage(userKey, quote, photosUrl, prompt, true);
 	}
 }

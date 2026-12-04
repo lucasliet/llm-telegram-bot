@@ -1,10 +1,10 @@
 import process from 'node:process';
+import { encodeBase64 } from '@std/encoding/base64';
 import * as path from '@std/path';
-import { encodeBase64 } from 'base64';
-import OpenAI from 'openai';
-import { addContentToChatHistory, getChatHistory } from '@/repository/ChatRepository.ts';
-import { getSystemPrompt, StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
+import type OpenAI from 'openai';
 import { luaModels } from '@/config/models.ts';
+import { addContentToChatHistory, getChatHistory } from '@/repository/ChatRepository.ts';
+import { getSystemPrompt, type StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
 
 export const LUA_API_BASE = 'https://chat.8th.vision';
 
@@ -65,9 +65,7 @@ function readCredentialsFromEnv() {
  * @returns `Cookie` header value or null when no session cookie was present.
  */
 function buildCookieHeader(setCookies: string[]) {
-	const pairs = setCookies
-		.map((entry) => entry.split(';')[0].trim())
-		.filter((pair) => SESSION_COOKIE_NAMES.includes(pair.split('=')[0]));
+	const pairs = setCookies.map((entry) => entry.split(';')[0].trim()).filter((pair) => SESSION_COOKIE_NAMES.includes(pair.split('=')[0]));
 	return pairs.length > 0 ? pairs.join('; ') : null;
 }
 
@@ -282,11 +280,7 @@ export default class LuaVisionService {
 	 * @param model - Model tier identifier.
 	 * @returns Accumulated assistant response text.
 	 */
-	public static async chat(
-		messages: LuaChatMessage[],
-		options: LuaChatOptions = {},
-		model: string = DEFAULT_MODEL_TIER,
-	): Promise<string> {
+	public static async chat(messages: LuaChatMessage[], options: LuaChatOptions = {}, model: string = DEFAULT_MODEL_TIER): Promise<string> {
 		const response = await LuaVisionService.postChat(messages, options, model);
 		return readSseText(response.body!);
 	}
@@ -314,11 +308,7 @@ export default class LuaVisionService {
 	 * @param model - Model tier identifier.
 	 * @returns Validated HTTP response with a readable body.
 	 */
-	private static async postChat(
-		messages: LuaChatMessage[],
-		options: LuaChatOptions,
-		model: string,
-	): Promise<Response> {
+	private static async postChat(messages: LuaChatMessage[], options: LuaChatOptions, model: string): Promise<Response> {
 		const body: Record<string, unknown> = {
 			messages,
 			chatContext: DEFAULT_CHAT_CONTEXT,
@@ -342,11 +332,7 @@ export default class LuaVisionService {
 	 * @param prompt - User prompt text.
 	 * @returns StreamReplyResponse for incremental Telegram delivery.
 	 */
-	public async generateText(
-		userKey: string,
-		quote: string = '',
-		prompt: string,
-	): Promise<StreamReplyResponse> {
+	public async generateText(userKey: string, quote: string = '', prompt: string): Promise<StreamReplyResponse> {
 		const history = await getChatHistory(userKey);
 		const requestPrompt = quote ? `quote: "${quote}"\n\n${prompt}` : prompt;
 		const messages: LuaChatMessage[] = [
@@ -368,12 +354,7 @@ export default class LuaVisionService {
 	 * @param prompt - User prompt accompanying the images.
 	 * @returns StreamReplyResponse for incremental Telegram delivery.
 	 */
-	public async generateTextFromImage(
-		userKey: string,
-		quote: string = '',
-		photosUrl: Promise<string>[],
-		prompt: string,
-	): Promise<StreamReplyResponse> {
+	public async generateTextFromImage(userKey: string, quote: string = '', photosUrl: Promise<string>[], prompt: string): Promise<StreamReplyResponse> {
 		const history = await getChatHistory(userKey);
 		const requestPrompt = quote ? `quote: "${quote}"\n\n${prompt}` : prompt;
 		const imageAttachments = await fetchImageDataUrls(photosUrl);
@@ -382,11 +363,7 @@ export default class LuaVisionService {
 			...toLuaMessages(history),
 			{ role: 'user', content: requestPrompt },
 		];
-		const response = await LuaVisionService.postChat(
-			messages,
-			{ imageAttachments },
-			this.model,
-		);
+		const response = await LuaVisionService.postChat(messages, { imageAttachments }, this.model);
 		const reader = createSseTextReader(response.body!);
 		const onComplete = (completedAnswer: string) => addContentToChatHistory(history, requestPrompt, completedAnswer, userKey);
 		return { reader, onComplete };

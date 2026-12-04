@@ -8,7 +8,7 @@
 
 **Frameworks:** Grammy (Telegram), Hono (HTTP Server), OpenAI SDK
 
-**Runtime:** Cloudflare Workers in production (bundled from Deno sources with `deno bundle`), Deno locally
+**Runtime:** Cloudflare Workers in production (TypeScript bundled by Wrangler), Node.js locally (`tsx`)
 
 **Description:** A Telegram bot that integrates multiple LLM providers (GitHub Copilot, Vertex AI Gemini, Cloudflare Workers AI, Z.ai, OpenRouter, etc.) with
 conversation history and Workers KV storage, running on Cloudflare Workers.
@@ -23,12 +23,13 @@ Application bootstrap, startup scripts, and webhook configuration for the Hono H
 
 **Key Files:**
 
-- `worker.ts` - Cloudflare Workers entrypoint (production): `fetch` serves the Hono webhook app, which only enqueues each Telegram update on a Cloudflare
+- `src/worker.ts` - Cloudflare Workers entrypoint (production): `fetch` serves the Hono webhook app, which only enqueues each Telegram update on a Cloudflare
   Queue; `queue` consumes the updates, registers the KV and Workers AI bindings and runs the bot
 - `src/app.ts` - Runtime-agnostic setup: `createBot` registers every Grammy command and handler, `createWebhookApp` builds the Hono app
-- `main.ts` - Local entrypoint: runs the bot in long polling (no HTTP server) or the `copilot-login` flow
+- `src/main.ts` - Local entrypoint: runs the bot in long polling on Node.js (no HTTP server)
+- `scripts/` - Node.js scripts: `copilot-login.ts` (Copilot device flow) and `register-webhook.ts`
 - `wrangler.jsonc` - Worker configuration: KV, Workers AI and Queue bindings, vars, static assets
-- `devrun.sh` - Development runner script with environment setup
+- `package.json` - npm scripts (`dev`, `dev:worker`, `deploy`, `test`, `lint`, `typecheck`, `verify`)
 
 ### 2. Handler Layer
 
@@ -114,9 +115,9 @@ summarization.
 
 Learn how the Hono HTTP server and Grammy Telegram bot are initialized.
 
-- `worker.ts`
+- `src/worker.ts`
 - `src/app.ts`
-- `main.ts`
+- `src/main.ts`
 
 ### Step 2: Explore the Handler Layer
 
@@ -153,11 +154,11 @@ Explore how function calling and external tools are implemented.
 
 | File           | Purpose                                     | Complexity |
 | -------------- | ------------------------------------------- | ---------- |
-| `worker.ts`    | Workers entrypoint: webhook + queue consumer | Moderate   |
+| `src/worker.ts` | Workers entrypoint: webhook + queue consumer | Moderate   |
 | `src/app.ts`   | Grammy bot setup, command routes, Hono app   | Complex    |
-| `main.ts`      | Local long polling and `copilot-login`       | Simple     |
-| `devrun.sh`    | Development runner with env setup           | Simple     |
-| `run_tests.sh` | Test runner with coverage                   | Simple     |
+| `src/main.ts`  | Local long polling on Node.js                | Simple     |
+| `scripts/`     | `copilot-login` and `register-webhook`       | Simple     |
+| `package.json` | npm scripts and dependencies                 | Simple     |
 
 ### Handler Layer
 
@@ -226,25 +227,23 @@ Approach these files carefully - they contain the most complex logic:
 ## Quick Start
 
 ```bash
-# Install Deno (if not installed)
-curl -fsSL https://deno.land/install.sh | sh
-
-# Clone and setup
+# Requires Node.js 22+
 git clone <repo-url>
 cd llm-telegram-bot
+npm ci
 
 # Create environment file
-touch .env
+cp .env.example .env
 # Edit .env with your API keys
 
 # Run in development (long polling)
-deno task dev
+npm run dev
 
 # Run the worker locally on workerd
-deno task dev:worker
+npm run dev:worker
 
-# Run tests
-./run_tests.sh
+# Lint, typecheck, tests and bundle
+npm run verify
 ```
 
 ---

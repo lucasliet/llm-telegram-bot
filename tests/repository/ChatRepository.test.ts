@@ -1,4 +1,5 @@
-import { assertEquals } from 'asserts';
+import { afterAll, describe, expect, test } from 'vitest';
+import { addContentToChatHistory, clearChatHistory, getChatHistory, getCurrentModel, setCurrentModel } from '@/repository/ChatRepository.ts';
 import { InMemoryKeyValueStore, KeyValueSetOptions, setKeyValueStore } from '@/repository/KeyValueStore.ts';
 
 class RecordingKeyValueStore extends InMemoryKeyValueStore {
@@ -13,46 +14,42 @@ class RecordingKeyValueStore extends InMemoryKeyValueStore {
 const userKey = 'user:12345';
 const testModel = '/free';
 
-Deno.test('ChatRepository', async (t) => {
-	const {
-		getChatHistory,
-		addContentToChatHistory,
-		clearChatHistory,
-		setCurrentModel,
-		getCurrentModel,
-	} = await import('../../src/repository/ChatRepository.ts');
+describe('ChatRepository', () => {
+	afterAll(() => {
+		setKeyValueStore(new InMemoryKeyValueStore());
+	});
 
 	/** Resets the KV store */
 	const resetKv = () => {
 		setKeyValueStore(new InMemoryKeyValueStore());
 	};
 
-	await t.step(
+	test(
 		'getChatHistory should return empty array for new users',
 		async () => {
 			resetKv();
 
 			const history = await getChatHistory(userKey);
-			assertEquals(history, []);
+			expect(history).toEqual([]);
 		},
 	);
 
-	await t.step(
+	test(
 		'addContentToChatHistory should add messages to history',
 		async () => {
 			resetKv();
 
 			let history = await getChatHistory(userKey);
-			assertEquals(history, []);
+			expect(history).toEqual([]);
 
 			await addContentToChatHistory(history, 'Hello', 'Hi there!', userKey);
 
 			history = await getChatHistory(userKey);
-			assertEquals(history.length, 2);
-			assertEquals(history[0].role, 'user');
-			assertEquals((history[0] as any).content, 'Hello');
-			assertEquals(history[1].role, 'assistant');
-			assertEquals((history[1] as any).content, 'Hi there!');
+			expect(history.length).toBe(2);
+			expect(history[0].role).toBe('user');
+			expect((history[0] as any).content).toBe('Hello');
+			expect(history[1].role).toBe('assistant');
+			expect((history[1] as any).content).toBe('Hi there!');
 
 			await addContentToChatHistory(
 				history,
@@ -62,52 +59,52 @@ Deno.test('ChatRepository', async (t) => {
 			);
 
 			history = await getChatHistory(userKey);
-			assertEquals(history.length, 4);
-			assertEquals(history[2].role, 'user');
-			assertEquals((history[2] as any).content, 'quote: "Previous message"\n\nFollow-up');
-			assertEquals(history[3].role, 'assistant');
-			assertEquals((history[3] as any).content, 'Response to follow-up');
+			expect(history.length).toBe(4);
+			expect(history[2].role).toBe('user');
+			expect((history[2] as any).content).toBe('quote: "Previous message"\n\nFollow-up');
+			expect(history[3].role).toBe('assistant');
+			expect((history[3] as any).content).toBe('Response to follow-up');
 		},
 	);
 
-	await t.step('clearChatHistory should remove all messages', async () => {
+	test('clearChatHistory should remove all messages', async () => {
 		resetKv();
 
 		let history = await getChatHistory(userKey);
 		await addContentToChatHistory(history, 'Hello', 'Hi there!', userKey);
 
 		history = await getChatHistory(userKey);
-		assertEquals(history.length, 2);
+		expect(history.length).toBe(2);
 
 		await clearChatHistory(userKey);
 
 		history = await getChatHistory(userKey);
-		assertEquals(history, []);
+		expect(history).toEqual([]);
 	});
 
-	await t.step(
+	test(
 		'setCurrentModel and getCurrentModel should manage model preference',
 		async () => {
 			resetKv();
 
 			let model = await getCurrentModel(userKey);
-			assertEquals(model, '/free');
+			expect(model).toBe('/free');
 
 			await setCurrentModel(userKey, testModel);
 
 			model = await getCurrentModel(userKey);
-			assertEquals(model, testModel);
+			expect(model).toEqual(testModel);
 		},
 	);
 
-	await t.step('getCurrentModel should return a stored command that is no longer available as is', async () => {
+	test('getCurrentModel should return a stored command that is no longer available as is', async () => {
 		resetKv();
 
 		await setCurrentModel(userKey, '/removed' as never);
-		assertEquals(await getCurrentModel(userKey), '/removed' as never);
+		expect(await getCurrentModel(userKey)).toEqual('/removed' as never);
 	});
 
-	await t.step('addContentToChatHistory should expire chat history in 30 days', async () => {
+	test('addContentToChatHistory should expire chat history in 30 days', async () => {
 		const store = new RecordingKeyValueStore();
 		setKeyValueStore(store);
 		const before = Date.now();
@@ -116,8 +113,6 @@ Deno.test('ChatRepository', async (t) => {
 
 		const expiresAt = store.writes.get(`${userKey}:chat-history`)?.expiresAt?.getTime() ?? 0;
 		const thirtyDays = 30 * 24 * 60 * 60 * 1000;
-		assertEquals(expiresAt >= before + thirtyDays && expiresAt <= Date.now() + thirtyDays, true);
+		expect(expiresAt >= before + thirtyDays && expiresAt <= Date.now() + thirtyDays).toBe(true);
 	});
-
-	setKeyValueStore(new InMemoryKeyValueStore());
 });

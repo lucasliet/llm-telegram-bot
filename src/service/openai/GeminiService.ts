@@ -1,7 +1,7 @@
 import process from 'node:process';
 import OpenAi from 'openai';
+import type { StreamReplyResponse } from '../../util/ChatConfigUtil.ts';
 import OpenAiService from './OpenAIService.ts';
-import { StreamReplyResponse } from '../../util/ChatConfigUtil.ts';
 
 const getGeminiApiKey = () => process.env.GEMINI_API_KEY as string;
 
@@ -17,12 +17,6 @@ export default class GeminiService extends OpenAiService {
 	}
 
 	override generateTextFromImage(userKey: string, quote: string | undefined, photosUrl: Promise<string>[], prompt: string): Promise<StreamReplyResponse> {
-		return super.generateTextFromImage(
-			userKey,
-			quote,
-			photosUrl,
-			prompt,
-			true,
-		);
+		return super.generateTextFromImage(userKey, quote, photosUrl, prompt, true);
 	}
 }

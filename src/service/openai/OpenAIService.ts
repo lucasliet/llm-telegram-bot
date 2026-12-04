@@ -1,15 +1,14 @@
-import OpenAi, { toFile } from 'openai';
-import { addContentToChatHistory, getChatHistory, overwriteChatHistory } from '@/repository/ChatRepository.ts';
-import { getSystemPrompt, StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
-import { MODELS_USING_RESPONSES_API, openAIModels } from '@/config/models.ts';
+import { encodeBase64 } from '@std/encoding/base64';
 import * as path from '@std/path';
-import ToolService from '@/service/ToolService.ts';
-import { encodeBase64 } from 'base64';
-
+import OpenAi, { toFile } from 'openai';
+import { MODELS_USING_RESPONSES_API, openAIModels } from '@/config/models.ts';
+import { addContentToChatHistory, getChatHistory, overwriteChatHistory } from '@/repository/ChatRepository.ts';
 import { ContextCompressorService } from '@/service/ContextCompressorService.ts';
+import ToolService from '@/service/ToolService.ts';
+import { getSystemPrompt, type StreamReplyResponse } from '@/util/ChatConfigUtil.ts';
 
 // Agent Loop imports
-import { AgentLoopConfig, AgentLoopExecutor, DEFAULT_AGENT_CONFIG } from './agent/index.ts';
+import { type AgentLoopConfig, AgentLoopExecutor, DEFAULT_AGENT_CONFIG } from './agent/index.ts';
 import { ChatCompletionsStreamProcessor, ResponsesAPIStreamProcessor } from './stream/index.ts';
 
 const { imageModel, gptModel, sttModel } = openAIModels;
@@ -53,11 +52,7 @@ export default class OpenAiService {
 			messages: [
 				{
 					role: 'system',
-					content: getSystemPrompt(
-						'OpenAI',
-						this.model,
-						this.maxTokens,
-					),
+					content: getSystemPrompt('OpenAI', this.model, this.maxTokens),
 				},
 				...geminiHistory,
 				{
@@ -65,10 +60,11 @@ export default class OpenAiService {
 					content: [
 						{ type: 'text', text: requestPrompt },
 						...urls.map(
-							(photoUrl) => ({
-								type: 'image_url',
-								image_url: { url: photoUrl },
-							} as const),
+							(photoUrl) =>
+								({
+									type: 'image_url',
+									image_url: { url: photoUrl },
+								}) as const,
 						),
 					],
 				},
@@ -84,20 +80,11 @@ export default class OpenAiService {
 		return { reader, onComplete, responseMap };
 	}
 
-	async generateText(
-		userKey: string,
-		quote: string = '',
-		prompt: string,
-	): Promise<StreamReplyResponse> {
+	async generateText(userKey: string, quote: string = '', prompt: string): Promise<StreamReplyResponse> {
 		let geminiHistory = await getChatHistory(userKey);
 		const requestPrompt = quote ? `quote: "${quote}"\n\n${prompt}` : prompt;
 
-		const { history, didCompress } = await ContextCompressorService.compressIfNeeded(
-			geminiHistory,
-			this.maxTokens,
-			this.model,
-			this.openai,
-		);
+		const { history, didCompress } = await ContextCompressorService.compressIfNeeded(geminiHistory, this.maxTokens, this.model, this.openai);
 
 		if (didCompress) {
 			geminiHistory = history;
@@ -129,20 +116,11 @@ export default class OpenAiService {
 	 * @param prompt - The user's input prompt.
 	 * @returns A StreamReplyResponse containing the reader, completion callback, and response mapper.
 	 */
-	async generateTextWithResponses(
-		userKey: string,
-		quote: string = '',
-		prompt: string,
-	): Promise<StreamReplyResponse> {
+	async generateTextWithResponses(userKey: string, quote: string = '', prompt: string): Promise<StreamReplyResponse> {
 		let geminiHistory = await getChatHistory(userKey);
 		const requestPrompt = quote ? `quote: "${quote}"\n\n${prompt}` : prompt;
 
-		const { history, didCompress } = await ContextCompressorService.compressIfNeeded(
-			geminiHistory,
-			this.maxTokens,
-			this.model,
-			this.openai,
-		);
+		const { history, didCompress } = await ContextCompressorService.compressIfNeeded(geminiHistory, this.maxTokens, this.model, this.openai);
 
 		if (didCompress) {
 			geminiHistory = history;
@@ -188,16 +166,7 @@ export default class OpenAiService {
 			return response.toReadableStream().getReader() as ReadableStreamDefaultReader<Uint8Array>;
 		};
 
-		const executor = new AgentLoopExecutor(
-			streamProcessor,
-			generateFn,
-			this.openai,
-			this.model,
-			this.maxTokens,
-			userQuery,
-			this.agentConfig,
-			true,
-		);
+		const executor = new AgentLoopExecutor(streamProcessor, generateFn, this.openai, this.model, this.maxTokens, userQuery, this.agentConfig, true);
 
 		// First call
 		const initialReader = await generateFn(messages);
@@ -228,16 +197,7 @@ export default class OpenAiService {
 			return response.toReadableStream().getReader() as ReadableStreamDefaultReader<Uint8Array>;
 		};
 
-		const executor = new AgentLoopExecutor(
-			streamProcessor,
-			generateFn,
-			this.openai,
-			this.model,
-			this.maxTokens,
-			userQuery,
-			this.agentConfig,
-			true,
-		);
+		const executor = new AgentLoopExecutor(streamProcessor, generateFn, this.openai, this.model, this.maxTokens, userQuery, this.agentConfig, true);
 
 		// First call
 		const initialReader = await generateFn(input);
@@ -245,11 +205,7 @@ export default class OpenAiService {
 		return executor.execute(initialReader, input);
 	}
 
-	async generateImage(
-		userKey: string,
-		prompt: string,
-		style: 'vivid' | 'natural' = 'vivid',
-	): Promise<string[]> {
+	async generateImage(userKey: string, prompt: string, style: 'vivid' | 'natural' = 'vivid'): Promise<string[]> {
 		const response = await this.openai.images.generate({
 			model: imageModel,
 			prompt,
@@ -271,10 +227,7 @@ export default class OpenAiService {
 		return imageUrls;
 	}
 
-	async transcribeAudio(
-		audioFile: Promise<Uint8Array>,
-		audioFileUrl: string,
-	): Promise<string> {
+	async transcribeAudio(audioFile: Promise<Uint8Array>, audioFileUrl: string): Promise<string> {
 		const response = await this.openai.audio.transcriptions.create({
 			file: await toFile(audioFile, path.extname(audioFileUrl)),
 			model: sttModel,
@@ -314,16 +267,12 @@ export function responsesResponseMap(responseBody: string): string {
 	}
 }
 
-export function getImageBase64String(
-	photoUrls: Promise<string>[],
-): Promise<string[]> {
+export function getImageBase64String(photoUrls: Promise<string>[]): Promise<string[]> {
 	const promises = photoUrls.map(async (photoUrl) => {
 		try {
 			const response = await fetch(await photoUrl);
 			if (!response.ok) {
-				console.warn(
-					`Failed to fetch image ${photoUrl}: ${response.statusText}`,
-				);
+				console.warn(`Failed to fetch image ${photoUrl}: ${response.statusText}`);
 				return photoUrl;
 			}
 			const arrayBuffer = await response.arrayBuffer();
@@ -436,7 +385,6 @@ async function readInitialStreamAndExtract(
 					console.warn('Error parsing initial stream line:', e);
 				}
 			}
-			continue;
 		} catch (e) {
 			console.error('Error decoding initial chunk:', e);
 			throw e;

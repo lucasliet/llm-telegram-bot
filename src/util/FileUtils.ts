@@ -1,9 +1,10 @@
 import process from 'node:process';
-import { Context } from 'grammy';
-import { InputFile, Voice } from 'grammy-types';
-import CloudFlareService from '@/service/openai/CloudFlareService.ts';
+import type { Context } from 'grammy';
+import { InputFile, type Voice } from 'grammy/types';
 import ElevenLabsService from '@/service/ElevenLabsService.ts';
 import LuaVisionService from '@/service/LuaVisionService.ts';
+import CloudFlareService from '@/service/openai/CloudFlareService.ts';
+
 const getToken = () => process.env.BOT_TOKEN as string;
 
 /**
@@ -16,10 +17,7 @@ export const FileUtils = {
 	 * @param files - Array of Telegram file objects (photos, documents, audio)
 	 * @returns Array of promises resolving to file URLs
 	 */
-	getTelegramFilesUrl(
-		ctx: Context,
-		files: { file_id: string }[],
-	): Promise<string>[] {
+	getTelegramFilesUrl(ctx: Context, files: { file_id: string }[]): Promise<string>[] {
 		return files.map(async (file) => {
 			const fileData = await ctx.api.getFile(file.file_id);
 			return `https://api.telegram.org/file/bot${getToken()}/${fileData.file_path}`;
@@ -44,12 +42,7 @@ export const FileUtils = {
 	 * @param audio - Voice message to transcribe
 	 * @returns Transcribed text
 	 */
-	async transcribeAudio(
-		_userId: number,
-		_userKey: string,
-		ctx: Context,
-		audio: Voice,
-	): Promise<string> {
+	async transcribeAudio(_userId: number, _userKey: string, ctx: Context, audio: Voice): Promise<string> {
 		const audioUrl: string = await this.getTelegramFilesUrl(ctx, [audio])[0];
 		const audioFile: Promise<Uint8Array> = this.downloadTelegramFile(audioUrl);
 
@@ -75,9 +68,7 @@ export const FileUtils = {
 	 * @param replyToMessageId - ID da mensagem para responder (opcional)
 	 * @returns Promise resolvendo para undefined quando completo
 	 */
-	async textToSpeech(
-		text: string,
-	): Promise<InputFile> {
+	async textToSpeech(text: string): Promise<InputFile> {
 		try {
 			const audioData = await LuaVisionService.textToSpeech(text);
 			return new InputFile(audioData, 'audio.mp3');
@@ -99,11 +90,6 @@ export const FileUtils = {
 };
 
 export const downloadTelegramFile = FileUtils.downloadTelegramFile;
-export const transcribeAudio = (
-	userId: number,
-	userKey: string,
-	ctx: Context,
-	audio: Voice,
-): Promise<string> => {
+export const transcribeAudio = (userId: number, userKey: string, ctx: Context, audio: Voice): Promise<string> => {
 	return FileUtils.transcribeAudio(userId, userKey, ctx, audio);
 };

@@ -1,21 +1,13 @@
-import { ModelCommand, openRouterModels } from '@/config/models.ts';
-import OpenAiService from '@/service/openai/OpenAIService.ts';
-import VertexAiService from '@/service/openai/VertexAiService.ts';
-import GithubCopilotService from '@/service/openai/GithubCopilotService.ts';
-import ZaiService from '@/service/openai/ZaiService.ts';
-import CloudFlareService from '@/service/openai/CloudFlareService.ts';
+import { copilotModels, geminiModels, luaModels, type ModelCommand, openRouterModels, zaiModels } from '@/config/models.ts';
 import LuaVisionService from '@/service/LuaVisionService.ts';
-import { copilotModels, geminiModels, luaModels, zaiModels } from '@/config/models.ts';
+import type CloudFlareService from '@/service/openai/CloudFlareService.ts';
+import GithubCopilotService from '@/service/openai/GithubCopilotService.ts';
+import type OpenAiService from '@/service/openai/OpenAIService.ts';
 import OpenrouterService from '@/service/openai/OpenrouterService.ts';
+import VertexAiService from '@/service/openai/VertexAiService.ts';
+import ZaiService from '@/service/openai/ZaiService.ts';
 
-type AnyService =
-	| OpenAiService
-	| VertexAiService
-	| GithubCopilotService
-	| CloudFlareService
-	| ZaiService
-	| LuaVisionService
-	| OpenrouterService;
+type AnyService = OpenAiService | VertexAiService | GithubCopilotService | CloudFlareService | ZaiService | LuaVisionService | OpenrouterService;
 
 export interface ServiceInfo {
 	service: AnyService;

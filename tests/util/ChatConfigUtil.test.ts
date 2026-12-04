@@ -1,40 +1,40 @@
-import { assertEquals } from 'asserts';
+import { expect, test } from 'vitest';
 import { getSystemPrompt, mapChatToolsToResponsesTools } from '../../src/util/ChatConfigUtil.ts';
 import type OpenAI from 'openai';
 
-Deno.test('mapChatToolsToResponsesTools', () => {
+test('mapChatToolsToResponsesTools', () => {
 	const tools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
 		{ type: 'function', function: { name: 'foo', parameters: { type: 'object', properties: {} } } },
 	];
 	const mapped = mapChatToolsToResponsesTools(tools);
-	assertEquals(mapped.length, 1);
-	assertEquals((mapped[0] as { name: string }).name, 'foo');
+	expect(mapped.length).toBe(1);
+	expect((mapped[0] as { name: string }).name).toBe('foo');
 });
 
-Deno.test('mapChatToolsToResponsesTools returns empty array when no tools', () => {
+test('mapChatToolsToResponsesTools returns empty array when no tools', () => {
 	const mapped = mapChatToolsToResponsesTools();
-	assertEquals(mapped.length, 0);
+	expect(mapped.length).toBe(0);
 });
 
-Deno.test('mapChatToolsToResponsesTools throws on unsupported tool', () => {
+test('mapChatToolsToResponsesTools throws on unsupported tool', () => {
 	let threw = false;
 	try {
 		mapChatToolsToResponsesTools([{ type: 'other' } as unknown as OpenAI.Chat.Completions.ChatCompletionTool]);
 	} catch {
 		threw = true;
 	}
-	assertEquals(threw, true);
+	expect(threw).toBe(true);
 });
 
-Deno.test('getSystemPrompt', () => {
+test('getSystemPrompt', () => {
 	const prompt = getSystemPrompt('Bot', 'model', 100);
 	const containsChat = prompt.includes('Bot');
 	const containsModel = prompt.includes('model');
 	const containsTokens = prompt.includes('100');
-	assertEquals(containsChat && containsModel && containsTokens, true);
+	expect(containsChat && containsModel && containsTokens).toBe(true);
 });
 
-Deno.test('mapChatToolsToResponsesTools handles missing parameters and strict', () => {
+test('mapChatToolsToResponsesTools handles missing parameters and strict', () => {
 	const tools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
 		{ type: 'function', function: { name: 'bar', description: 'desc' } } as any,
 	];
@@ -45,5 +45,5 @@ Deno.test('mapChatToolsToResponsesTools handles missing parameters and strict', 
 	const desc = (mapped[0] as { description: string }).description;
 	const check = JSON.stringify(params) === JSON.stringify({ type: 'object', additionalProperties: false, properties: {}, required: [] }) && strict === false &&
 		desc === 'desc';
-	assertEquals(check, true);
+	expect(check).toBe(true);
 });

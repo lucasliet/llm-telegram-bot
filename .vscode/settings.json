@@ -1,4 +1,4 @@
 {
-	"deno.enable": true,
-	"deno.lint": true
+	"editor.defaultFormatter": "biomejs.biome",
+	"editor.formatOnSave": true
 }

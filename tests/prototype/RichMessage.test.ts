@@ -1,8 +1,8 @@
-import { assertEquals } from 'asserts';
+import { expect, test } from 'vitest';
 
 const makePhoto = (id: string, width: number) => ({ file_id: id, file_unique_id: id, width, height: width });
 
-Deno.test('extractContextKeys reads text and photos from a rich_message', async () => {
+test('extractContextKeys reads text and photos from a rich_message', async () => {
 	await import('../../src/service/TelegramService.ts');
 	const { Context } = await import('grammy');
 	await import('../../src/prototype/ContextExtensionPrototype.ts');
@@ -44,15 +44,12 @@ Deno.test('extractContextKeys reads text and photos from a rich_message', async 
 
 	const keys = await (Context.prototype as any).extractContextKeys.call(ctx);
 
-	assertEquals(
-		keys.contextMessage,
-		'No Sleep For Kaname Date\nDump (Akia - Viki - Data - FileK - FileD): aHR0cHM6Ly9w\nTested with:\n1. kstuff-fpkg-1.13-dr-test3\ncapa do jogo',
-	);
-	assertEquals((keys.photos as any[]).map((p: any) => p.file_id), ['big1', 'big2']);
-	assertEquals(keys.caption, undefined);
+	expect(keys.contextMessage).toBe('No Sleep For Kaname Date\nDump (Akia - Viki - Data - FileK - FileD): aHR0cHM6Ly9w\nTested with:\n1. kstuff-fpkg-1.13-dr-test3\ncapa do jogo');
+	expect((keys.photos as any[]).map((p: any) => p.file_id)).toEqual(['big1', 'big2']);
+	expect(keys.caption).toBe(undefined);
 });
 
-Deno.test('extractContextKeys ignores rich_message without extractable content', async () => {
+test('extractContextKeys ignores rich_message without extractable content', async () => {
 	await import('../../src/service/TelegramService.ts');
 	const { Context } = await import('grammy');
 	await import('../../src/prototype/ContextExtensionPrototype.ts');
@@ -64,6 +61,6 @@ Deno.test('extractContextKeys ignores rich_message without extractable content',
 
 	const keys = await (Context.prototype as any).extractContextKeys.call(ctx);
 
-	assertEquals(keys.contextMessage, undefined);
-	assertEquals(keys.photos, undefined);
+	expect(keys.contextMessage).toBe(undefined);
+	expect(keys.photos).toBe(undefined);
 });

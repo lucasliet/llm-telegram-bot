@@ -22,5 +22,5 @@ export function estimateTokensFromString(str: string): number {
  * Returns true when tokens exceed 80% of max tokens.
  */
 export function shouldCompress(tokens: number, maxTokens: number): boolean {
-	return tokens > (maxTokens * COMPRESSION_THRESHOLD);
+	return tokens > maxTokens * COMPRESSION_THRESHOLD;
 }

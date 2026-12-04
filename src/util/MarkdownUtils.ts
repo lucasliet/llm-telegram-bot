@@ -36,5 +36,5 @@ export function toTelegramMarkdown(text: string): string {
 export function escapeMarkdownV1(text: string): string {
 	if (!text) return '';
 	// Escape: _ * ` [
-	return text.replace(/[_*`\[]/g, '\\$&');
+	return text.replace(/[_*`[]/g, '\\$&');
 }

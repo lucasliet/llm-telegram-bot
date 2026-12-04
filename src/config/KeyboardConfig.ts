@@ -23,19 +23,11 @@ const adminCommandButtons = [
 /**
  * Helper command buttons for inline keyboard - Regular user version (whitelisted models only)
  */
-const userCommandButtons = [
-	[['Modelo Atual', '/currentmodel']],
-	[['Free Models Router', '/free']],
-	[['Limpar Histórico', '/clear']],
-];
+const userCommandButtons = [[['Modelo Atual', '/currentmodel']], [['Free Models Router', '/free']], [['Limpar Histórico', '/clear']]];
 
-export const adminKeyboard = InlineKeyboard.from(
-	adminCommandButtons.map((row) => row.map(([label, data]) => InlineKeyboard.text(label, data))),
-);
+export const adminKeyboard = InlineKeyboard.from(adminCommandButtons.map((row) => row.map(([label, data]) => InlineKeyboard.text(label, data))));
 
-export const userKeyboard = InlineKeyboard.from(
-	userCommandButtons.map((row) => row.map(([label, data]) => InlineKeyboard.text(label, data))),
-);
+export const userKeyboard = InlineKeyboard.from(userCommandButtons.map((row) => row.map(([label, data]) => InlineKeyboard.text(label, data))));
 
 /**
  * Help message for admin users (all commands)

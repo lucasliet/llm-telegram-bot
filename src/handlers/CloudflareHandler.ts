@@ -1,8 +1,8 @@
-import { Context } from 'grammy';
-import { InputFile } from 'grammy-types';
+import type { Context } from 'grammy';
+import { InputFile } from 'grammy/types';
+import { cloudflareModels } from '@/config/models.ts';
 import CloudFlareService from '@/service/openai/CloudFlareService.ts';
 import { createVisionHandler, replyWithNothingToProcess } from './HandlerUtils.ts';
-import { cloudflareModels } from '@/config/models.ts';
 
 const CHAT_COMMAND_PATTERN = /^(gemma|qwen):/i;
 const IMAGE_COMMAND_PATTERN = /^(cloudflareimage|image):\s*/i;
@@ -38,10 +38,7 @@ async function replyWithGeneratedImage(ctx: Context, prompt: string): Promise<vo
  * @param ctx - Telegram context
  * @param commandMessage - Optional command message override
  */
-export function handleCloudflare(
-	ctx: Context,
-	commandMessage?: string,
-): Promise<void> {
+export function handleCloudflare(ctx: Context, commandMessage?: string): Promise<void> {
 	const message = commandMessage || ctx.message?.text || ctx.message?.caption || '';
 
 	if (IMAGE_COMMAND_PATTERN.test(message)) {

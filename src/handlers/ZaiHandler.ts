@@ -1,11 +1,11 @@
+import { zaiModels } from '@/config/models.ts';
 import ZaiService from '@/service/openai/ZaiService.ts';
 import { createVisionHandler } from './HandlerUtils.ts';
-import { zaiModels } from '@/config/models.ts';
 
 const modelMap = {
-	'zai': zaiModels.flash,
-	'glm': zaiModels.standard,
-	'glmflash': zaiModels.flash,
+	zai: zaiModels.flash,
+	glm: zaiModels.standard,
+	glmflash: zaiModels.flash,
 };
 
 /**

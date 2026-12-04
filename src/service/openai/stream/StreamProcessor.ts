@@ -1,4 +1,4 @@
-import { ToolExecutionResult } from '../agent/AgentLoopConfig.ts';
+import type { ToolExecutionResult } from '../agent/AgentLoopConfig.ts';
 
 /**
  * Represents a tool call extracted from the stream.
@@ -39,10 +39,7 @@ export interface StreamProcessor {
 	 * @param controller - Controller to enqueue processed chunks for the user
 	 * @returns Processing result with extracted tool calls and content
 	 */
-	processStream(
-		reader: ReadableStreamDefaultReader<Uint8Array>,
-		controller: ReadableStreamDefaultController<Uint8Array>,
-	): Promise<StreamProcessingResult>;
+	processStream(reader: ReadableStreamDefaultReader<Uint8Array>, controller: ReadableStreamDefaultController<Uint8Array>): Promise<StreamProcessingResult>;
 
 	/**
 	 * Format tool execution results for the next API call.

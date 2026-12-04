@@ -1,4 +1,6 @@
-import { assertEquals, assertRejects } from 'asserts';
+import process from 'node:process';
+import { expect, test } from 'vitest';
+import { mockEnv } from '../test_helpers.ts';
 import LuaVisionService, { LUA_API_BASE, resetLuaSession } from '../../src/service/LuaVisionService.ts';
 import { getChatHistory } from '../../src/repository/ChatRepository.ts';
 import { InMemoryKeyValueStore, setKeyValueStore } from '../../src/repository/KeyValueStore.ts';
@@ -58,8 +60,7 @@ async function withFakeFetch(respond: (call: RecordedCall, index: number) => Res
  * Sets up test environment with fake credentials and fresh session/storage.
  */
 function setupEnv(): void {
-	Deno.env.set('LUA_CHAT_EMAIL', 'user@example.com');
-	Deno.env.set('LUA_CHAT_PASSWORD', 'secret');
+	mockEnv({ LUA_CHAT_EMAIL: 'user@example.com', LUA_CHAT_PASSWORD: 'secret' });
 	resetLuaSession();
 	setKeyValueStore(new InMemoryKeyValueStore());
 }
@@ -80,7 +81,7 @@ async function collectReaderText(reader: ReadableStreamDefaultReader<Uint8Array>
 	return out + decoder.decode();
 }
 
-Deno.test('chat logs in with env credentials and accumulates SSE content', async () => {
+test('chat logs in with env credentials and accumulates SSE content', async () => {
 	setupEnv();
 	let text = '';
 	const calls = await withFakeFetch((call) => {
@@ -90,13 +91,13 @@ Deno.test('chat logs in with env credentials and accumulates SSE content', async
 		text = await LuaVisionService.chat([{ role: 'user', content: 'oi' }]);
 	});
 
-	assertEquals(text, 'Olá!');
-	assertEquals(calls[0].url, `${LUA_API_BASE}/api/login`);
-	assertEquals(JSON.parse(calls[0].init.body as string), { email: 'user@example.com', password: 'secret' });
-	assertEquals((calls[1].init.headers as Record<string, string>).Cookie, 'lua-chat-session=jwt-a; 8th-session=jwt-b');
+	expect(text).toBe('Olá!');
+	expect(calls[0].url).toEqual(`${LUA_API_BASE}/api/login`);
+	expect(JSON.parse(calls[0].init.body as string)).toEqual({ email: 'user@example.com', password: 'secret' });
+	expect((calls[1].init.headers as Record<string, string>).Cookie).toBe('lua-chat-session=jwt-a; 8th-session=jwt-b');
 });
 
-Deno.test('chat sends image attachments only when provided', async () => {
+test('chat sends image attachments only when provided', async () => {
 	setupEnv();
 	const bodies: Record<string, unknown>[] = [];
 	await withFakeFetch((call) => {
@@ -108,22 +109,22 @@ Deno.test('chat sends image attachments only when provided', async () => {
 		await LuaVisionService.chat([{ role: 'user', content: 'x' }]);
 	});
 
-	assertEquals(bodies[0].imageAttachments, ['data:image/png;base64,AAA']);
-	assertEquals('imageAttachments' in bodies[1], false);
-	assertEquals(bodies[0].suppressToolBlocks, true);
+	expect(bodies[0].imageAttachments).toEqual(['data:image/png;base64,AAA']);
+	expect('imageAttachments' in bodies[1]).toBe(false);
+	expect(bodies[0].suppressToolBlocks).toBe(true);
 });
 
-Deno.test('session is reused across calls without logging in again', async () => {
+test('session is reused across calls without logging in again', async () => {
 	setupEnv();
 	const calls = await withFakeFetch((call) => call.url.endsWith('/api/login') ? loginResponse() : sseResponse(['[DONE]']), async () => {
 		await LuaVisionService.chat([{ role: 'user', content: 'a' }]);
 		await LuaVisionService.chat([{ role: 'user', content: 'b' }]);
 	});
 
-	assertEquals(calls.filter((call) => call.url.endsWith('/api/login')).length, 1);
+	expect(calls.filter((call) => call.url.endsWith('/api/login')).length).toBe(1);
 });
 
-Deno.test('chat logs in again once when the API answers 401', async () => {
+test('chat logs in again once when the API answers 401', async () => {
 	setupEnv();
 	let chatCalls = 0;
 	let text = '';
@@ -135,11 +136,11 @@ Deno.test('chat logs in again once when the API answers 401', async () => {
 		text = await LuaVisionService.chat([{ role: 'user', content: 'a' }]);
 	});
 
-	assertEquals(text, 'ok');
-	assertEquals(calls.filter((call) => call.url.endsWith('/api/login')).length, 2);
+	expect(text).toBe('ok');
+	expect(calls.filter((call) => call.url.endsWith('/api/login')).length).toBe(2);
 });
 
-Deno.test('textToSpeech posts text with default voice and returns audio bytes', async () => {
+test('textToSpeech posts text with default voice and returns audio bytes', async () => {
 	setupEnv();
 	let audio: Uint8Array = new Uint8Array();
 	const calls = await withFakeFetch((call) => {
@@ -149,12 +150,12 @@ Deno.test('textToSpeech posts text with default voice and returns audio bytes', 
 		audio = await LuaVisionService.textToSpeech('Olá!');
 	});
 
-	assertEquals(Array.from(audio), [1, 2, 3]);
-	assertEquals(calls[1].url, `${LUA_API_BASE}/api/tts`);
-	assertEquals(JSON.parse(calls[1].init.body as string), { text: 'Olá!', lang: 'pt-BR', voiceName: 'pt-BR-FranciscaNeural' });
+	expect(Array.from(audio)).toEqual([1, 2, 3]);
+	expect(calls[1].url).toEqual(`${LUA_API_BASE}/api/tts`);
+	expect(JSON.parse(calls[1].init.body as string)).toEqual({ text: 'Olá!', lang: 'pt-BR', voiceName: 'pt-BR-FranciscaNeural' });
 });
 
-Deno.test('generateText streams deltas and persists conversation history', async () => {
+test('generateText streams deltas and persists conversation history', async () => {
 	setupEnv();
 	const service = new LuaVisionService();
 	let streamed = '';
@@ -167,14 +168,14 @@ Deno.test('generateText streams deltas and persists conversation history', async
 		await onComplete(streamed);
 	});
 
-	assertEquals(streamed, 'Oi mundo');
+	expect(streamed).toBe('Oi mundo');
 	const history = await getChatHistory('user:1');
-	assertEquals(history.length, 2);
-	assertEquals(history[0], { role: 'user', content: 'quote: "citado"\n\npergunta' });
-	assertEquals(history[1], { role: 'assistant', content: 'Oi mundo' });
+	expect(history.length).toBe(2);
+	expect(history[0]).toEqual({ role: 'user', content: 'quote: "citado"\n\npergunta' });
+	expect(history[1]).toEqual({ role: 'assistant', content: 'Oi mundo' });
 });
 
-Deno.test('generateTextFromImage converts photo URL to base64 data URL attachment', async () => {
+test('generateTextFromImage converts photo URL to base64 data URL attachment', async () => {
 	setupEnv();
 	const service = new LuaVisionService();
 	let chatBody: Record<string, unknown> = {};
@@ -194,10 +195,10 @@ Deno.test('generateTextFromImage converts photo URL to base64 data URL attachmen
 		await onComplete(text);
 	});
 
-	assertEquals(chatBody.imageAttachments, ['data:image/png;base64,iVBORw==']);
+	expect(chatBody.imageAttachments).toEqual(['data:image/png;base64,iVBORw==']);
 });
 
-Deno.test('FileUtils.textToSpeech uses LuaVision first and falls back to ElevenLabs on failure', async () => {
+test('FileUtils.textToSpeech uses LuaVision first and falls back to ElevenLabs on failure', async () => {
 	setupEnv();
 	const originalElevenLabs = ElevenLabsService.textToSpeech;
 	let fallbackCalls = 0;
@@ -212,38 +213,38 @@ Deno.test('FileUtils.textToSpeech uses LuaVision first and falls back to ElevenL
 			return new Response(new Uint8Array([4, 5, 6]), { status: 200 });
 		}, async () => {
 			const file = await FileUtils.textToSpeech('teste');
-			assertEquals(Array.from(file.fileData as Uint8Array), [4, 5, 6]);
-			assertEquals(fallbackCalls, 0);
+			expect(Array.from(file.fileData as Uint8Array)).toEqual([4, 5, 6]);
+			expect(fallbackCalls).toBe(0);
 		});
 
 		await withFakeFetch(() => new Response('down', { status: 500 }), async () => {
 			const file = await FileUtils.textToSpeech('teste');
-			assertEquals(Array.from(file.fileData as Uint8Array), [9, 9]);
-			assertEquals(fallbackCalls, 1);
+			expect(Array.from(file.fileData as Uint8Array)).toEqual([9, 9]);
+			expect(fallbackCalls).toBe(1);
 		});
 	} finally {
 		ElevenLabsService.textToSpeech = originalElevenLabs;
 	}
 });
 
-Deno.test('chat fails with actionable message when credentials are missing', async () => {
-	Deno.env.delete('LUA_CHAT_EMAIL');
-	Deno.env.delete('LUA_CHAT_PASSWORD');
+test('chat fails with actionable message when credentials are missing', async () => {
+	delete process.env.LUA_CHAT_EMAIL;
+	delete process.env.LUA_CHAT_PASSWORD;
 	resetLuaSession();
 
-	await assertRejects(() => LuaVisionService.chat([{ role: 'user', content: 'a' }]), Error, 'LUA_CHAT_EMAIL and LUA_CHAT_PASSWORD');
+	await expect(LuaVisionService.chat([{ role: 'user', content: 'a' }])).rejects.toThrow('LUA_CHAT_EMAIL and LUA_CHAT_PASSWORD');
 });
 
-Deno.test('chat fails when login is rejected', async () => {
+test('chat fails when login is rejected', async () => {
 	setupEnv();
 	await withFakeFetch(() => new Response('', { status: 401 }), async () => {
-		await assertRejects(() => LuaVisionService.chat([{ role: 'user', content: 'a' }]), Error, 'login rejected');
+		await expect(LuaVisionService.chat([{ role: 'user', content: 'a' }])).rejects.toThrow('login rejected');
 	});
 });
 
-Deno.test('chat surfaces rate limiting', async () => {
+test('chat surfaces rate limiting', async () => {
 	setupEnv();
 	await withFakeFetch((call) => call.url.endsWith('/api/login') ? loginResponse() : new Response('', { status: 429 }), async () => {
-		await assertRejects(() => LuaVisionService.chat([{ role: 'user', content: 'a' }]), Error, 'rate limited');
+		await expect(LuaVisionService.chat([{ role: 'user', content: 'a' }])).rejects.toThrow('rate limited');
 	});
 });

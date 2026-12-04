@@ -1,8 +1,10 @@
-import { Spy, spy } from 'mock';
-import { assertEquals } from 'asserts';
+import process from 'node:process';
+import { expect, type Mock, vi } from 'vitest';
+
+type Spy = Mock<(...args: any[]) => any>;
 
 export function assertSpyCalls(spy: Spy, expectedCalls: number): void {
-	assertEquals(spy.calls.length, expectedCalls);
+	expect(spy).toHaveBeenCalledTimes(expectedCalls);
 }
 
 export interface MockContext {
@@ -43,8 +45,8 @@ export function createMockContext(options: {
 	const messageId = options.messageId ?? 1;
 
 	const mockContext = {
-		reply: spy(),
-		extractContextKeys: spy(() =>
+		reply: vi.fn(),
+		extractContextKeys: vi.fn(() =>
 			Promise.resolve({
 				userId,
 				userKey,
@@ -110,7 +112,10 @@ export class MockKvStore {
 	}
 }
 
-export function mockDenoEnv(envVars: Record<string, string>): void {
-	const originalGet = Deno.env.get;
-	Deno.env.get = (key: string) => envVars[key] || originalGet(key);
+/**
+ * Set environment variables for the code under test, which reads them lazily from `process.env`.
+ * @param envVars - Variables to define
+ */
+export function mockEnv(envVars: Record<string, string>): void {
+	Object.assign(process.env, envVars);
 }

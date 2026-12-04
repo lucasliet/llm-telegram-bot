@@ -1,6 +1,6 @@
-import OpenAi from 'openai';
-import { ExtractedToolCall, StreamProcessingResult, StreamProcessor } from './StreamProcessor.ts';
-import { ToolExecutionResult } from '../agent/AgentLoopConfig.ts';
+import type OpenAi from 'openai';
+import type { ToolExecutionResult } from '../agent/AgentLoopConfig.ts';
+import type { ExtractedToolCall, StreamProcessingResult, StreamProcessor } from './StreamProcessor.ts';
 
 /**
  * Stream processor for OpenAI Chat Completions API.
@@ -24,8 +24,7 @@ export class ChatCompletionsStreamProcessor implements StreamProcessor {
 			controller.enqueue(value);
 			buffer += decoder.decode(value, { stream: true });
 
-			let newlineIndex;
-			while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
+			for (let newlineIndex = buffer.indexOf('\n'); newlineIndex !== -1; newlineIndex = buffer.indexOf('\n')) {
 				const line = buffer.slice(0, newlineIndex).trim();
 				buffer = buffer.slice(newlineIndex + 1);
 
@@ -80,9 +79,7 @@ export class ChatCompletionsStreamProcessor implements StreamProcessor {
 		};
 	}
 
-	formatToolResultsForNextCall(
-		results: ToolExecutionResult[],
-	): OpenAi.Chat.ChatCompletionMessageParam[] {
+	formatToolResultsForNextCall(results: ToolExecutionResult[]): OpenAi.Chat.ChatCompletionMessageParam[] {
 		const messages: OpenAi.Chat.ChatCompletionMessageParam[] = [];
 
 		// Group tool calls into a single assistant message

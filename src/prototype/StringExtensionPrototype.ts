@@ -47,19 +47,18 @@ String.prototype.removeThinkingChatCompletion = function (): string {
  * and converts to Markdown links [TITLE](URL)
  */
 String.prototype.convertBlackBoxWebSearchSourcesToMarkdown = function (): string {
-	return this.replace(
-		/\$+~~~?\$(.*?)\$+~~~?\$/gs,
-		(_: string, groupContent: string): string => {
-			try {
-				const data = JSON.parse(groupContent);
-				if (Array.isArray(data)) {
-					return data.map((item) => `[${item.title}](${item.link})`).join('\n');
-				} else {
-					return `[${data.title}](${data.link})`;
-				}
-			} catch (_e) {
-				return groupContent; // or handle the error as needed
+	return this.replace(/\$+~~~?\$(.*?)\$+~~~?\$/gs, (_: string, groupContent: string): string => {
+		try {
+			const data = JSON.parse(groupContent);
+			if (Array.isArray(data)) {
+				return data.map((item) => `[${item.title}](${item.link})`).join('\n');
+			} else {
+				return `[${data.title}](${data.link})`;
 			}
-		},
-	);
+		} catch (_e) {
+			return groupContent; // or handle the error as needed
+		}
+	});
 };
+
+export {};

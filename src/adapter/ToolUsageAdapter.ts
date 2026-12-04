@@ -1,4 +1,4 @@
-import OpenAi from 'openai';
+import type OpenAi from 'openai';
 import { executeToolCalls, responseMap as OpenaiResponseMap } from '../service/openai/OpenAIService.ts';
 
 export interface ToolOptions {
@@ -100,11 +100,9 @@ export class ToolUsageAdapter {
 	} {
 		const toolCalls: ToolCall[] = [];
 		let cleanedContent = content;
-		let match;
-
 		FUNCTION_CALL_PATTERN.lastIndex = 0;
 
-		while ((match = FUNCTION_CALL_PATTERN.exec(content)) !== null) {
+		for (let match = FUNCTION_CALL_PATTERN.exec(content); match !== null; match = FUNCTION_CALL_PATTERN.exec(content)) {
 			const functionData = match[1].trim();
 			try {
 				const functionObj = JSON.parse(functionData);
@@ -122,12 +120,7 @@ export class ToolUsageAdapter {
 					console.warn('Parsed function object is not valid:', functionObj);
 				}
 			} catch (error) {
-				console.warn(
-					'Failed to parse potential function call JSON:',
-					functionData.substring(0, 100),
-					'Error:',
-					error,
-				);
+				console.warn('Failed to parse potential function call JSON:', functionData.substring(0, 100), 'Error:', error);
 			}
 		}
 
@@ -146,9 +139,9 @@ export class ToolUsageAdapter {
 	): OpenAi.Chat.Completions.ChatCompletionAssistantMessageParam {
 		const toolCallId = message.tool_call_id;
 		const toolResult = message.content;
-		const formattedContent = `This was the result of the tool call with ID ${toolCallId}, I will use it to formulate my next response: \`\`\`json\n${
-			JSON.stringify(toolResult)
-		}\n\`\`\``;
+		const formattedContent = `This was the result of the tool call with ID ${toolCallId}, I will use it to formulate my next response: \`\`\`json\n${JSON.stringify(
+			toolResult,
+		)}\n\`\`\``;
 		return {
 			role: 'assistant',
 			content: formattedContent,
@@ -222,19 +215,20 @@ export class ToolUsageAdapter {
 		messages: OpenAi.Chat.Completions.ChatCompletionMessageParam[],
 		toolOptions?: ToolOptions,
 	): OpenAi.Chat.Completions.ChatCompletionMessageParam[] {
-		const modifiedMessages = messages.map((message) => message.role === 'tool' ? this._convertToolRoleMessage(message) : message);
+		const modifiedMessages = messages.map((message) => (message.role === 'tool' ? this._convertToolRoleMessage(message) : message));
 
-		const lastUserMessageIndex = modifiedMessages.findLastIndex(
-			(message) => message.role === 'user',
-		);
+		const lastUserMessageIndex = modifiedMessages.findLastIndex((message) => message.role === 'user');
 
 		if (lastUserMessageIndex >= 0) {
 			const toolsInfoString = this._generateToolsInfoString(toolOptions);
 			if (toolsInfoString) {
 				const lastUserMessage = modifiedMessages[lastUserMessageIndex];
-				const originalContent = typeof lastUserMessage.content === 'string'
-					? lastUserMessage.content
-					: (Array.isArray(lastUserMessage.content) ? lastUserMessage.content.map((part) => part.type === 'text' ? part.text : '').join('') : '');
+				const originalContent =
+					typeof lastUserMessage.content === 'string'
+						? lastUserMessage.content
+						: Array.isArray(lastUserMessage.content)
+							? lastUserMessage.content.map((part) => (part.type === 'text' ? part.text : '')).join('')
+							: '';
 
 				modifiedMessages[lastUserMessageIndex] = {
 					...lastUserMessage,
@@ -304,10 +298,12 @@ export class ToolUsageAdapter {
 	 */
 	private static _createOpenAIStreamChunk(text: string): string {
 		const response: OpenAiStreamResponse = {
-			choices: [{
-				delta: { content: text },
-				finish_reason: text === '' ? 'stop' : null,
-			}],
+			choices: [
+				{
+					delta: { content: text },
+					finish_reason: text === '' ? 'stop' : null,
+				},
+			],
 		};
 		return JSON.stringify(response);
 	}
@@ -328,39 +324,39 @@ export class ToolUsageAdapter {
 		if (textChunk.includes(`"${TOOL_CALL_ADAPTER_KEY}"`) || textChunk.includes('function_call')) {
 			try {
 				const data = JSON.parse(textChunk);
-				if (
-					data[TOOL_CALL_ADAPTER_KEY] ||
-					(Array.isArray(data.output) && data.output.some((item: any) => item?.type === 'function_call'))
-				) {
+				if (data[TOOL_CALL_ADAPTER_KEY] || (Array.isArray(data.output) && data.output.some((item: any) => item?.type === 'function_call'))) {
 					processed = true;
-					const extractedToolCalls: ToolCall[] = data[TOOL_CALL_ADAPTER_KEY] ||
-						(Array.isArray(data.output) ? data.output.filter((item: any) => item?.type === 'function_call') : []);
+					const extractedToolCalls: ToolCall[] =
+						data[TOOL_CALL_ADAPTER_KEY] || (Array.isArray(data.output) ? data.output.filter((item: any) => item?.type === 'function_call') : []);
 
 					toolCalls = extractedToolCalls.map((call: any, index) => ({
 						index: index,
 						id: call.id,
 						type: call.type,
-						function: call.function ||
-							{
-								name: call.name,
-								arguments: typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments ?? {}),
-							},
+						function: call.function || {
+							name: call.name,
+							arguments: typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments ?? {}),
+						},
 					}));
 
 					for (const toolCall of toolCalls) {
 						formattedChunks.push({
-							choices: [{
-								delta: { content: null, tool_calls: [toolCall] },
-								finish_reason: null,
-							}],
+							choices: [
+								{
+									delta: { content: null, tool_calls: [toolCall] },
+									finish_reason: null,
+								},
+							],
 						});
 					}
 
 					formattedChunks.push({
-						choices: [{
-							delta: { content: null },
-							finish_reason: 'tool_calls',
-						}],
+						choices: [
+							{
+								delta: { content: null },
+								finish_reason: 'tool_calls',
+							},
+						],
 					});
 				}
 			} catch (error) {
@@ -377,10 +373,7 @@ export class ToolUsageAdapter {
 	 * Reads a stream, identifies chunks containing adapter-formatted tool calls,
 	 * processes them, and passes through other chunks formatted as OpenAI stream chunks.
 	 */
-	private _formatStreamToOpenAIInterface(
-		reader: ReadableStreamDefaultReader<Uint8Array>,
-	): ReadableStreamDefaultReader<Uint8Array> {
-		// deno-lint-ignore no-this-alias
+	private _formatStreamToOpenAIInterface(reader: ReadableStreamDefaultReader<Uint8Array>): ReadableStreamDefaultReader<Uint8Array> {
 		const self = this;
 		return new ReadableStream<Uint8Array>({
 			async start(controller) {
@@ -427,7 +420,6 @@ export class ToolUsageAdapter {
 		modelStreamReader: ReadableStreamDefaultReader<Uint8Array>,
 		responseChunkMapFn?: (responseBody: string) => string,
 	): ReadableStreamDefaultReader<Uint8Array> {
-		// deno-lint-ignore no-this-alias
 		const self = this;
 		return new ReadableStream<Uint8Array>({
 			async start(controller) {
