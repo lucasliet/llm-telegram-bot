@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import '../../src/prototype/ReadableStreamDefaultReaderPrototype.ts';
+
 let ToolUsageAdapter: any;
 let AdapterClass: any;
 
@@ -30,7 +31,7 @@ test('modifyMessagesWithToolInfo converts tool message and appends tools info', 
 		tools: [{ type: 'function', function: { name: 'x', description: 'd', parameters: { type: 'object', properties: {} } } }] as any,
 	};
 	const modified = ToolUsageAdapter.modifyMessagesWithToolInfo(messages as any, toolOptions as any);
-	const toolMsg = modified.find((m) => (m as any).role === 'assistant');
+	const toolMsg = modified.find((m: unknown) => (m as any).role === 'assistant');
 	const lastUser = modified[modified.length - 1] as any;
 	const ok = toolMsg && typeof (toolMsg as any).content === 'string' && lastUser.content.includes('You have access to the following tools');
 	expect(!!ok).toBe(true);
@@ -48,7 +49,7 @@ test('mapResponse formats as OpenAI chunk when requested', async () => {
 test('AdapterClass._createOpenAIStreamChunk behavior via mapResponse passthrough', async () => {
 	({ default: ToolUsageAdapter, ToolUsageAdapter: AdapterClass } = await import('../../src/adapter/ToolUsageAdapter.ts'));
 	const reader = readerFromChunks(['a', 'b']);
-	const mapped = ToolUsageAdapter.mapResponse(reader, false, (s) => s.toUpperCase());
+	const mapped = ToolUsageAdapter.mapResponse(reader, false, (s: string) => s.toUpperCase());
 	const text = await (mapped as any).text();
 	expect(text).toBe('AB');
 });

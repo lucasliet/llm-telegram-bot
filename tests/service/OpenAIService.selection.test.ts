@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
-import OpenAiService from '../../src/service/openai/OpenAIService.ts';
 import { MODELS_USING_RESPONSES_API } from '../../src/config/models.ts';
+import OpenAiService from '../../src/service/openai/OpenAIService.ts';
 
 describe('OpenAIService selects Responses API for configured models', () => {
 	const modelUsingResponses = MODELS_USING_RESPONSES_API[0];
@@ -15,7 +15,7 @@ describe('OpenAIService selects Responses API for configured models', () => {
 						controller.close();
 					},
 				}),
-		})
+		}),
 	);
 
 	const mockChatCreate = vi.fn(() =>
@@ -26,7 +26,7 @@ describe('OpenAIService selects Responses API for configured models', () => {
 						controller.close();
 					},
 				}),
-		})
+		}),
 	);
 
 	const mockOpenAi = {
@@ -52,10 +52,12 @@ describe('OpenAIService selects Responses API for configured models', () => {
 	test('calls standard chat completions when model is NOT in list', async () => {
 		const standardModel = 'gpt-5-mini';
 		const service = new OpenAiService(mockOpenAi, standardModel, false);
+		const responsesCallsBefore = mockResponsesCreate.mock.calls.length;
+		const chatCallsBefore = mockChatCreate.mock.calls.length;
 
 		await service.generateText(userKey, '', prompt);
 
-		expect(mockResponsesCreate).toHaveBeenCalledTimes(1);
-		expect(mockChatCreate).toHaveBeenCalledTimes(1);
+		expect(mockResponsesCreate).toHaveBeenCalledTimes(responsesCallsBefore);
+		expect(mockChatCreate).toHaveBeenCalledTimes(chatCallsBefore + 1);
 	});
 });

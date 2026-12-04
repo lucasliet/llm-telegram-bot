@@ -1,30 +1,33 @@
-import { assertEquals } from 'asserts';
-import { spy } from 'mock';
-import { InMemoryKeyValueStore, KeyValueStore, setKeyValueStore } from '@/repository/KeyValueStore.ts';
-import { assertSpyCalls, createMockContext, MockContext, mockDenoEnv } from '../test_helpers.ts';
+import type { Context } from 'grammy';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { InMemoryKeyValueStore, type KeyValueStore, setKeyValueStore } from '@/repository/KeyValueStore.ts';
 import { deriveWebhookSecret } from '@/util/WebhookSecret.ts';
-
 import type { ModelCommand } from '../../src/config/models.ts';
 import { modelCommands, WHITELISTED_MODELS } from '../../src/config/models.ts';
+import { assertSpyCalls, createMockContext, type MockContext, mockEnv } from '../test_helpers.ts';
 
-Deno.test('TelegramService', async (t) => {
-	mockDenoEnv({
-		'BOT_TOKEN': 'test_token',
-		'ADMIN_USER_IDS': '12345|67890',
-		'SERVER_URL': 'https://llm-telegram-bot.lucasliet.workers.dev/webhook',
-		'OPENAI_API_KEY': 'test_openai_key',
-	});
+type TelegramServiceModule = typeof import('../../src/service/TelegramService.ts').default;
 
+const handlerGlobals = globalThis as unknown as Record<string, unknown>;
+
+/**
+ * View a mock context as the grammy context the service expects.
+ * @param ctx - Mock context
+ * @returns The same object typed as a grammy context
+ */
+function asContext(ctx: MockContext): Context {
+	return ctx as unknown as Context;
+}
+
+describe('TelegramService', () => {
 	const originalFetch = globalThis.fetch;
-	const mockFetch = spy(() => Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 })));
-	globalThis.fetch = mockFetch;
+	const mockFetch = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 })));
 
 	const mockKv = {
 		get: () => Promise.resolve('/gpt'),
-		set: spy(() => Promise.resolve()),
+		set: vi.fn(() => Promise.resolve()),
 		delete: () => Promise.resolve(),
 	};
-	setKeyValueStore(mockKv as unknown as KeyValueStore);
 
 	const originalSetInterval = globalThis.setInterval;
 	const originalClearInterval = globalThis.clearInterval;
@@ -32,236 +35,234 @@ Deno.test('TelegramService', async (t) => {
 	const originalClearTimeout = globalThis.clearTimeout;
 
 	const originalHandlers = {
-		handleOpenAI: globalThis.handleOpenAI,
-		handlePerplexity: globalThis.handlePerplexity,
-		handleCloudflare: globalThis.handleCloudflare,
-		handleGemini: globalThis.handleGemini,
+		handleOpenAI: handlerGlobals.handleOpenAI,
+		handlePerplexity: handlerGlobals.handlePerplexity,
+		handleCloudflare: handlerGlobals.handleCloudflare,
+		handleGemini: handlerGlobals.handleGemini,
 	};
-
-	const originalModule = await import('../../src/service/TelegramService.ts');
-
-	const originalSetCurrentModel = originalModule.default.setCurrentModel;
-	const originalGetCurrentModel = originalModule.default.getCurrentModel;
-	const originalCallModel = originalModule.default.callModel;
-	const originalReplyTextContent = originalModule.default.replyTextContent;
 
 	const mockChatRepository = {
-		setCurrentModel: spy(),
-		getCurrentModel: spy(() => '/gpt'),
-		clearChatHistory: spy(),
+		setCurrentModel: vi.fn(),
+		getCurrentModel: vi.fn((_userKey: string) => '/gpt'),
+		clearChatHistory: vi.fn(),
 	};
 
-	originalModule.default.setCurrentModel = async (ctx: MockContext) => {
-		const { userKey, contextMessage: message } = await ctx.extractContextKeys();
-		const command = (message || ctx.callbackQuery?.data) as ModelCommand;
-		await mockChatRepository.setCurrentModel(userKey, command);
-		ctx.reply(`Novo modelo de inteligência escolhido: ${command}`);
-	};
+	let TelegramService: TelegramServiceModule;
+	let originalSetCurrentModel: TelegramServiceModule['setCurrentModel'];
+	let originalGetCurrentModel: TelegramServiceModule['getCurrentModel'];
+	let originalCallModel: TelegramServiceModule['callModel'];
+	let originalReplyTextContent: TelegramServiceModule['replyTextContent'];
 
-	originalModule.default.getCurrentModel = async (ctx: MockContext) => {
-		const { userKey } = await ctx.extractContextKeys();
-		return await mockChatRepository.getCurrentModel(userKey) as ModelCommand;
-	};
+	beforeAll(async () => {
+		mockEnv({
+			BOT_TOKEN: 'test_token',
+			ADMIN_USER_IDS: '12345|67890',
+			SERVER_URL: 'https://llm-telegram-bot.lucasliet.workers.dev/webhook',
+			OPENAI_API_KEY: 'test_openai_key',
+		});
+		globalThis.fetch = mockFetch as unknown as typeof fetch;
+		setKeyValueStore(mockKv as unknown as KeyValueStore);
 
-	const TelegramService = originalModule.default;
+		const originalModule = await import('../../src/service/TelegramService.ts');
+		TelegramService = originalModule.default;
 
-	await t.step('setWebhook should call Telegram API', async () => {
+		originalSetCurrentModel = TelegramService.setCurrentModel;
+		originalGetCurrentModel = TelegramService.getCurrentModel;
+		originalCallModel = TelegramService.callModel;
+		originalReplyTextContent = TelegramService.replyTextContent;
+
+		TelegramService.setCurrentModel = async (context: Context) => {
+			const ctx = context as unknown as MockContext;
+			const { userKey, contextMessage: message } = await ctx.extractContextKeys();
+			const command = (message || ctx.callbackQuery?.data) as ModelCommand;
+			await mockChatRepository.setCurrentModel(userKey, command);
+			ctx.reply(`Novo modelo de inteligência escolhido: ${command}`);
+		};
+
+		TelegramService.getCurrentModel = async (context: Context) => {
+			const { userKey } = await (context as unknown as MockContext).extractContextKeys();
+			return (await mockChatRepository.getCurrentModel(userKey)) as ModelCommand;
+		};
+	});
+
+	afterAll(() => {
+		globalThis.fetch = originalFetch;
+		setKeyValueStore(new InMemoryKeyValueStore());
+		globalThis.setInterval = originalSetInterval;
+		globalThis.clearInterval = originalClearInterval;
+		globalThis.setTimeout = originalSetTimeout;
+		globalThis.clearTimeout = originalClearTimeout;
+
+		handlerGlobals.handleOpenAI = originalHandlers.handleOpenAI;
+		handlerGlobals.handlePerplexity = originalHandlers.handlePerplexity;
+		handlerGlobals.handleCloudflare = originalHandlers.handleCloudflare;
+		handlerGlobals.handleGemini = originalHandlers.handleGemini;
+
+		TelegramService.setCurrentModel = originalSetCurrentModel;
+		TelegramService.getCurrentModel = originalGetCurrentModel;
+		TelegramService.callModel = originalCallModel;
+		TelegramService.replyTextContent = originalReplyTextContent;
+	});
+
+	test('setWebhook should call Telegram API', async () => {
 		await TelegramService.setWebhook();
 
 		assertSpyCalls(mockFetch, 1);
-		const [url, options] = mockFetch.calls[0].args;
+		const [url, init] = mockFetch.mock.calls[0];
+		const options = init as { method: string; headers: Record<string, string>; body: string };
 
-		assertEquals(url, 'https://api.telegram.org/bottest_token/setWebhook');
-		assertEquals(options.method, 'POST');
-		assertEquals(options.headers['Content-Type'], 'application/json');
-		assertEquals(
-			JSON.parse(options.body),
-			{
-				url: 'https://llm-telegram-bot.lucasliet.workers.dev/webhook',
-				secret_token: await deriveWebhookSecret('test_token'),
-			},
-		);
+		expect(url).toBe('https://api.telegram.org/bottest_token/setWebhook');
+		expect(options.method).toBe('POST');
+		expect(options.headers['Content-Type']).toBe('application/json');
+		expect(JSON.parse(options.body)).toEqual({
+			url: 'https://llm-telegram-bot.lucasliet.workers.dev/webhook',
+			secret_token: await deriveWebhookSecret('test_token'),
+		});
 	});
 
-	await t.step(
-		'getAdminIds should return admin IDs for admin users',
-		async () => {
-			const adminCtx = createMockContext({ userId: 12345 });
-			const adminIds = await TelegramService.getAdminIds(adminCtx);
+	test('getAdminIds should return admin IDs for admin users', async () => {
+		const adminCtx = createMockContext({ userId: 12345 });
+		const adminIds = await TelegramService.getAdminIds(asContext(adminCtx));
 
-			assertEquals(adminIds, [12345, 67890]);
+		expect(adminIds).toEqual([12345, 67890]);
 
-			const userCtx = createMockContext({ userId: 99999 });
-			const emptyIds = await TelegramService.getAdminIds(userCtx);
+		const userCtx = createMockContext({ userId: 99999 });
+		const emptyIds = await TelegramService.getAdminIds(asContext(userCtx));
 
-			assertEquals(emptyIds, []);
-		},
-	);
+		expect(emptyIds).toEqual([]);
+	});
 
-	await t.step('getCurrentModel should get model from repository', async () => {
+	test('getCurrentModel should get model from repository', async () => {
 		const ctx = createMockContext();
 
-		const model = await TelegramService.getCurrentModel(ctx);
+		const model = await TelegramService.getCurrentModel(asContext(ctx));
 
-		assertEquals(model, '/gpt');
+		expect(model).toBe('/gpt');
 		assertSpyCalls(mockChatRepository.getCurrentModel, 1);
 	});
 
-	await t.step('setCurrentModel should update current model', async () => {
+	test('setCurrentModel should update current model', async () => {
 		const ctx = createMockContext({
 			message: '/gpt',
 		});
 
-		await TelegramService.setCurrentModel(ctx);
+		await TelegramService.setCurrentModel(asContext(ctx));
 
 		assertSpyCalls(mockChatRepository.setCurrentModel, 1);
 		assertSpyCalls(ctx.reply, 1);
-		assertEquals(
-			ctx.reply.calls[0].args[0],
-			'Novo modelo de inteligência escolhido: /gpt',
-		);
+		expect(ctx.reply.mock.calls[0][0]).toBe('Novo modelo de inteligência escolhido: /gpt');
 	});
 
-	await t.step('setCurrentModel should enforce whitelist for non-admin users', async () => {
+	test('setCurrentModel should enforce whitelist for non-admin users', async () => {
 		const nonAdmin = 99999;
-		assertEquals(
+		expect(
 			WHITELISTED_MODELS.every((m) => modelCommands.includes(m)),
-			true,
 			'WHITELISTED_MODELS deve ser subconjunto de modelCommands',
-		);
-		assertEquals(
-			new Set(WHITELISTED_MODELS).size,
-			WHITELISTED_MODELS.length,
-			'WHITELISTED_MODELS não deve conter duplicatas',
-		);
+		).toBe(true);
+		expect(new Set(WHITELISTED_MODELS).size, 'WHITELISTED_MODELS não deve conter duplicatas').toBe(WHITELISTED_MODELS.length);
 		for (const model of WHITELISTED_MODELS) {
-			mockKv.set = spy(() => Promise.resolve());
+			mockKv.set = vi.fn(() => Promise.resolve());
 			const ctx = createMockContext({ userId: nonAdmin, message: model });
-			await originalSetCurrentModel(ctx as any);
+			await originalSetCurrentModel(asContext(ctx));
 			assertSpyCalls(mockKv.set, 1);
 			assertSpyCalls(ctx.reply, 1);
 			const expectedKey = `user:${nonAdmin}:current_model`;
-			assertEquals(mockKv.set.calls[0].args[0], expectedKey);
-			assertEquals(mockKv.set.calls[0].args[1], model);
-			assertEquals(
-				ctx.reply.calls[0].args[0],
-				`Novo modelo de inteligência escolhido: ${model}`,
-			);
+			const setArgs = mockKv.set.mock.calls[0] as unknown[];
+			expect(setArgs[0]).toBe(expectedKey);
+			expect(setArgs[1]).toBe(model);
+			expect(ctx.reply.mock.calls[0][0]).toBe(`Novo modelo de inteligência escolhido: ${model}`);
 		}
 		const disallowed = modelCommands.filter((m) => !WHITELISTED_MODELS.includes(m));
 		for (const model of disallowed) {
-			mockKv.set = spy(() => Promise.resolve());
+			mockKv.set = vi.fn(() => Promise.resolve());
 			const ctx = createMockContext({ userId: nonAdmin, message: model });
-			await originalSetCurrentModel(ctx as any);
+			await originalSetCurrentModel(asContext(ctx));
 			assertSpyCalls(mockKv.set, 0);
 			assertSpyCalls(ctx.reply, 0);
 		}
 	});
 
-	await t.step(
-		'callAdminModel should route to proper model for admin users',
-		() => {
-			const origCallModel = TelegramService.callModel;
-			const mockCallModel = spy();
-			TelegramService.callModel = mockCallModel;
+	test('callAdminModel should route to proper model for admin users', () => {
+		const origCallModel = TelegramService.callModel;
+		const mockCallModel = vi.fn();
+		TelegramService.callModel = mockCallModel;
 
-			try {
-				const adminCtx = createMockContext({ userId: 12345 });
-				const modelFunc = spy();
+		try {
+			const adminCtx = createMockContext({ userId: 12345 });
+			const modelFunc = vi.fn();
 
-				TelegramService.callAdminModel(adminCtx, modelFunc);
+			TelegramService.callAdminModel(asContext(adminCtx), modelFunc);
 
-				assertSpyCalls(mockCallModel, 1);
-				assertEquals(mockCallModel.calls[0].args[0], adminCtx);
-				assertEquals(mockCallModel.calls[0].args[1], modelFunc);
+			assertSpyCalls(mockCallModel, 1);
+			expect(mockCallModel.mock.calls[0][0]).toBe(adminCtx);
+			expect(mockCallModel.mock.calls[0][1]).toBe(modelFunc);
 
-				const mockCallModel2 = spy();
-				TelegramService.callModel = mockCallModel2;
-				const userCtx = createMockContext({ userId: 99999 });
+			const mockCallModel2 = vi.fn();
+			TelegramService.callModel = mockCallModel2;
+			const userCtx = createMockContext({ userId: 99999 });
 
-				TelegramService.callAdminModel(userCtx, modelFunc);
+			TelegramService.callAdminModel(asContext(userCtx), modelFunc);
 
-				assertSpyCalls(mockCallModel2, 1);
-				assertEquals(mockCallModel2.calls[0].args[0], userCtx);
-				assertEquals(
-					mockCallModel2.calls[0].args[1],
-					TelegramService.replyTextContent,
-				);
-			} finally {
-				TelegramService.callModel = origCallModel;
-			}
-		},
-	);
+			assertSpyCalls(mockCallModel2, 1);
+			expect(mockCallModel2.mock.calls[0][0]).toBe(userCtx);
+			expect(mockCallModel2.mock.calls[0][1]).toBe(TelegramService.replyTextContent);
+		} finally {
+			TelegramService.callModel = origCallModel;
+		}
+	});
 
-	await t.step('callModel só resolve depois que a chamada ao modelo termina', async () => {
+	test('callModel só resolve depois que a chamada ao modelo termina', async () => {
 		// Given
-		const mockClearInterval = spy();
-		globalThis.clearInterval = mockClearInterval;
+		const mockClearInterval = vi.fn();
+		globalThis.clearInterval = mockClearInterval as unknown as typeof clearInterval;
 		const ctx = createMockContext();
-		ctx.startTypingIndicator = spy(() => 456);
+		ctx.startTypingIndicator = vi.fn(() => 456);
 		let finishModelCall = () => {};
-		const modelFunc = spy(() => new Promise<void>((resolve) => finishModelCall = resolve));
+		const modelFunc = vi.fn((_ctx: Context) => new Promise<void>((resolve) => (finishModelCall = resolve)));
 		let settled = false;
 
 		// When
-		const callModelPromise = TelegramService.callModel(ctx, modelFunc).then(() => settled = true);
+		const callModelPromise = TelegramService.callModel(asContext(ctx), modelFunc).then(() => (settled = true));
 		await Promise.resolve();
 		const settledBeforeModelFinished = settled;
 		finishModelCall();
 		await callModelPromise;
 
 		// Then
-		assertEquals(settledBeforeModelFinished, false);
-		assertEquals(settled, true);
-		assertEquals(modelFunc.calls[0].args[0], ctx);
+		expect(settledBeforeModelFinished).toBe(false);
+		expect(settled).toBe(true);
+		expect(modelFunc.mock.calls[0][0]).toBe(ctx);
 		assertSpyCalls(ctx.startTypingIndicator, 1);
-		assertEquals(mockClearInterval.calls[0].args[0], 456);
+		expect(mockClearInterval.mock.calls[0][0]).toBe(456);
 	});
 
-	await t.step('callModel aguarda a resposta de erro quando a chamada ao modelo falha', async () => {
+	test('callModel aguarda a resposta de erro quando a chamada ao modelo falha', async () => {
 		// Given
-		const mockClearInterval = spy();
-		globalThis.clearInterval = mockClearInterval;
+		const mockClearInterval = vi.fn();
+		globalThis.clearInterval = mockClearInterval as unknown as typeof clearInterval;
 		const ctx = createMockContext();
-		ctx.startTypingIndicator = spy(() => 456);
-		const modelFunc = spy(() => Promise.reject(new Error('Test error')));
+		ctx.startTypingIndicator = vi.fn(() => 456);
+		const modelFunc = vi.fn((_ctx: Context) => Promise.reject(new Error('Test error')));
 
 		// When
-		await TelegramService.callModel(ctx, modelFunc);
+		await TelegramService.callModel(asContext(ctx), modelFunc);
 
 		// Then
 		assertSpyCalls(ctx.reply, 1);
-		assertEquals(ctx.reply.calls[0].args[0], 'Eita, algo deu errado: Test error');
+		expect(ctx.reply.mock.calls[0][0]).toBe('Eita, algo deu errado: Test error');
 		assertSpyCalls(mockClearInterval, 1);
 	});
 
-	await t.step('service should have model-specific handler wrappers', () => {
-		assertEquals(typeof TelegramService.callOpenAIModel, 'function');
-		assertEquals(typeof TelegramService.callPerplexityModel, 'function');
-		assertEquals(typeof TelegramService.callCloudflareModel, 'function');
+	test('service should have model-specific handler wrappers', () => {
+		expect(typeof TelegramService.callOpenAIModel).toBe('function');
+		expect(typeof TelegramService.callPerplexityModel).toBe('function');
+		expect(typeof TelegramService.callCloudflareModel).toBe('function');
 
 		const ctx = createMockContext();
-		const mockHandleOpenAI = spy();
+		const mockHandleOpenAI = vi.fn();
 
-		globalThis.handleOpenAI = mockHandleOpenAI;
+		handlerGlobals.handleOpenAI = mockHandleOpenAI;
 
-		TelegramService.callOpenAIModel(ctx, 'test message');
+		TelegramService.callOpenAIModel(asContext(ctx), 'test message');
 	});
-
-	globalThis.fetch = originalFetch;
-	setKeyValueStore(new InMemoryKeyValueStore());
-	globalThis.setInterval = originalSetInterval;
-	globalThis.clearInterval = originalClearInterval;
-	globalThis.setTimeout = originalSetTimeout;
-	globalThis.clearTimeout = originalClearTimeout;
-
-	globalThis.handleOpenAI = originalHandlers.handleOpenAI;
-	globalThis.handlePerplexity = originalHandlers.handlePerplexity;
-	globalThis.handleCloudflare = originalHandlers.handleCloudflare;
-	globalThis.handleGemini = originalHandlers.handleGemini;
-
-	originalModule.default.setCurrentModel = originalSetCurrentModel;
-	originalModule.default.getCurrentModel = originalGetCurrentModel;
-	originalModule.default.callModel = originalCallModel;
-	originalModule.default.replyTextContent = originalReplyTextContent;
 });

@@ -34,7 +34,7 @@ let activeBinding: WorkersAiBinding | null = null;
  */
 export function getWorkersAi(): WorkersAiBinding {
 	if (!activeBinding) {
-		throw new Error('Workers AI indisponível: o binding AI só existe no Cloudflare Workers (use `deno task dev:worker` localmente)');
+		throw new Error('Workers AI indisponível: o binding AI só existe no Cloudflare Workers (use `npm run dev:worker` localmente)');
 	}
 	return activeBinding;
 }

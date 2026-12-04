@@ -39,6 +39,7 @@
 
 - Framework: Vitest (`describe`/`test`/`expect`/`vi`) in `tests/`, mirroring `src/` structure; filenames end with `.test.ts`.
 - Tests run inside workerd through `@cloudflare/vitest-plugin`, with the bindings from `wrangler.jsonc` (Workers AI is never called: tests inject a stand-in).
+- `tests/setup.ts` runs before every test file (it lets the lz4 codec behind `ChatRepository` compile its WebAssembly inside the test pool); shared mocks live in `tests/test_helpers.ts` (`mockEnv` sets `process.env`).
 - Run all: `npm test`. Targeted runs: `npx vitest run <file>`.
 
 ## Commit & Pull Request Guidelines

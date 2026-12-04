@@ -1,6 +1,6 @@
+import type OpenAi from 'openai';
 import { expect, test } from 'vitest';
 import { ContextCompressorService } from '@/service/ContextCompressorService.ts';
-import OpenAi from 'openai';
 
 test('ContextCompressorService.compressHistory should use the correct prompt and return summary', async () => {
 	const history: OpenAi.ChatCompletionMessageParam[] = [
@@ -20,7 +20,7 @@ test('ContextCompressorService.compressHistory should use the correct prompt and
 			const chunk = JSON.stringify({ choices: [{ delta: { content: mockResponseContent } }] });
 			const stream = new ReadableStream<Uint8Array>({
 				start(controller) {
-					controller.enqueue(encoder.encode(chunk + '\n'));
+					controller.enqueue(encoder.encode(`${chunk}\n`));
 					controller.close();
 				},
 			});

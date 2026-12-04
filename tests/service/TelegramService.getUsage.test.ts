@@ -40,7 +40,7 @@ test('TelegramService.getUsage replies formatted for admin', async () => {
 					}),
 					{ status: 200 },
 				),
-			)
+			),
 		) as any;
 		const mod = await import('../../src/service/TelegramService.ts');
 		const ctx: any = {

@@ -13,5 +13,11 @@ export default defineConfig({
 		}),
 	],
 	resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-	test: { include: ['tests/**/*.test.ts'] },
+	test: {
+		include: ['tests/**/*.test.ts'],
+		// lz4 (behind ChatRepository) compiles WebAssembly at import time, which workerd only allows during startup
+		setupFiles: ['tests/setup.ts'],
+		// node-html-parser's dependencies only resolve inside workerd when pre-bundled
+		deps: { optimizer: { ssr: { enabled: true, include: ['node-html-parser'] } } },
+	},
 });

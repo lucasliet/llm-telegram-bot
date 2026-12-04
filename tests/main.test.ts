@@ -3,9 +3,9 @@ import { mockEnv } from './test_helpers.ts';
 
 test('Key components load correctly', async () => {
 	mockEnv({
-		'BOT_TOKEN': 'test_token',
-		'ADMIN_USER_IDS': '12345|67890',
-		'PORT': '3333',
+		BOT_TOKEN: 'test_token',
+		ADMIN_USER_IDS: '12345|67890',
+		PORT: '3333',
 	});
 
 	try {

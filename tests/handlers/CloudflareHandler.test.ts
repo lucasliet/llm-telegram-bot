@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import '@/service/TelegramService.ts';
+import { cloudflareModels } from '@/config/models.ts';
 import { handleCloudflare } from '@/handlers/CloudflareHandler.ts';
 import CloudFlareService from '@/service/openai/CloudFlareService.ts';
-import { cloudflareModels } from '@/config/models.ts';
 
 const streamReply = { reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (body: string) => body };
 
@@ -19,7 +19,7 @@ function createCtx(text: string, photos?: unknown[]): any {
 		replyWithQuote: vi.fn(() => Promise.resolve()),
 		streamReply: vi.fn(() => Promise.resolve()),
 		extractContextKeys: vi.fn(() =>
-			Promise.resolve({ userKey: 'user:1', contextMessage: photos ? undefined : text, photos, caption: photos ? text : undefined, quote: undefined })
+			Promise.resolve({ userKey: 'user:1', contextMessage: photos ? undefined : text, photos, caption: photos ? text : undefined, quote: undefined }),
 		),
 		api: { getFile: () => Promise.resolve({ file_path: 'photos/a.jpg' }) },
 		message,

@@ -11,14 +11,14 @@ test('OpencodeHandler streams text path', async () => {
 				photos: undefined,
 				caption: undefined,
 				quote: undefined,
-			})
+			}),
 		),
 	};
 	await import('../../src/service/TelegramService.ts');
 	const mod = await import('../../src/handlers/OpencodeHandler.ts');
 	const svc = await import('../../src/service/openai/OpencodeService.ts');
 	(svc.default as any).prototype.generateText = vi.fn(() =>
-		Promise.resolve({ reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (s: string) => s })
+		Promise.resolve({ reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (s: string) => s }),
 	);
 	await mod.handleOpencode(ctx);
 	expect(ctx.streamReply).toHaveBeenCalledTimes(1);
@@ -35,7 +35,7 @@ test('OpencodeHandler routes spark prefix to muse-spark model', async () => {
 				photos: undefined,
 				caption: undefined,
 				quote: undefined,
-			})
+			}),
 		),
 	};
 	await import('../../src/service/TelegramService.ts');
@@ -56,7 +56,7 @@ test('OpencodeHandler streams image generation flow', async () => {
 		streamReply: vi.fn(() => Promise.resolve()),
 		replyWithVisionNotSupportedByModel: vi.fn(() => Promise.resolve()),
 		extractContextKeys: vi.fn(() =>
-			Promise.resolve({ userKey: 'user:1', contextMessage: undefined, photos: [{}], caption: 'opencode: caption', quote: undefined })
+			Promise.resolve({ userKey: 'user:1', contextMessage: undefined, photos: [{}], caption: 'opencode: caption', quote: undefined }),
 		),
 	};
 	const fu = await import('../../src/util/FileUtils.ts');
@@ -65,7 +65,7 @@ test('OpencodeHandler streams image generation flow', async () => {
 	const mod = await import('../../src/handlers/OpencodeHandler.ts');
 	const svc = await import('../../src/service/openai/OpencodeService.ts');
 	(svc.default as any).prototype.generateTextFromImage = vi.fn(() =>
-		Promise.resolve({ reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (s: string) => s })
+		Promise.resolve({ reader: new ReadableStream().getReader(), onComplete: () => Promise.resolve(), responseMap: (s: string) => s }),
 	);
 	await mod.handleOpencode(ctx);
 	expect(ctx.streamReply).toHaveBeenCalledTimes(1);

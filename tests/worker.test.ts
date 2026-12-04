@@ -1,10 +1,9 @@
 import type { Update } from 'grammy/types';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import worker from '@/worker.ts';
-import { mockEnv } from './test_helpers.ts';
 import type { WorkersAiBinding } from '@/config/WorkersAi.ts';
-import { InMemoryKeyValueStore, KVNamespaceBinding, setKeyValueStore } from '@/repository/KeyValueStore.ts';
+import { InMemoryKeyValueStore, type KVNamespaceBinding, setKeyValueStore } from '@/repository/KeyValueStore.ts';
 import { deriveWebhookSecret, WEBHOOK_SECRET_HEADER } from '@/util/WebhookSecret.ts';
+import { mockEnv } from './test_helpers.ts';
 
 class FakeKVNamespace implements KVNamespaceBinding {
 	get(_key: string, _type: 'json'): Promise<unknown> {
@@ -91,6 +90,8 @@ function createTelegramFetch(state: { tokenRejected: boolean; calls: string[] })
 	}) as typeof fetch;
 }
 
+type IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
+
 const textUpdate = {
 	update_id: 42,
 	message: { message_id: 1, date: 0, chat: { id: 1, type: 'private', first_name: 'user' }, from: { id: 1, is_bot: false, first_name: 'user' }, text: 'oi' },
@@ -102,9 +103,9 @@ const textUpdate = {
  * @param secret - Value of the Telegram secret header, omitted when undefined
  * @returns Webhook request
  */
-function webhookRequest(update: Update, secret?: string): Request {
+function webhookRequest(update: Update, secret?: string): IncomingRequest {
 	const headers = secret === undefined ? undefined : { [WEBHOOK_SECRET_HEADER]: secret };
-	return new Request('https://bot.example/webhook', { method: 'POST', body: JSON.stringify(update), headers });
+	return new Request('https://bot.example/webhook', { method: 'POST', body: JSON.stringify(update), headers }) as IncomingRequest;
 }
 
 describe('worker.ts', () => {
@@ -113,8 +114,10 @@ describe('worker.ts', () => {
 	const queue = new FakeUpdateQueue();
 	const env = { KV: new FakeKVNamespace(), AI: fakeWorkersAi, UPDATES_QUEUE: queue } as unknown as Env;
 	let webhookSecret: string;
+	let worker: typeof import('@/worker.ts').default;
 
 	beforeAll(async () => {
+		worker = (await import('@/worker.ts')).default;
 		mockEnv({ BOT_TOKEN: '123:test', ADMIN_USER_IDS: '1' });
 		globalThis.fetch = createTelegramFetch(state);
 		webhookSecret = await deriveWebhookSecret('123:test');
@@ -170,7 +173,7 @@ describe('worker.ts', () => {
 		state.calls.length = 0;
 
 		// When
-		const response = await worker.fetch(new Request('https://bot.example/'), env, fakeExecutionContext);
+		const response = await worker.fetch(new Request('https://bot.example/') as IncomingRequest, env, fakeExecutionContext);
 
 		// Then
 		expect(response.status).toBe(200);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { CloudflareKeyValueStore, InMemoryKeyValueStore, KVNamespaceBinding } from '@/repository/KeyValueStore.ts';
+import { CloudflareKeyValueStore, InMemoryKeyValueStore, type KVNamespaceBinding } from '@/repository/KeyValueStore.ts';
 
 class FakeKVNamespace implements KVNamespaceBinding {
 	readonly values = new Map<string, string>();

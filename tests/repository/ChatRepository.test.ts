@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'vitest';
 import { addContentToChatHistory, clearChatHistory, getChatHistory, getCurrentModel, setCurrentModel } from '@/repository/ChatRepository.ts';
-import { InMemoryKeyValueStore, KeyValueSetOptions, setKeyValueStore } from '@/repository/KeyValueStore.ts';
+import { InMemoryKeyValueStore, type KeyValueSetOptions, setKeyValueStore } from '@/repository/KeyValueStore.ts';
 
 class RecordingKeyValueStore extends InMemoryKeyValueStore {
 	readonly writes = new Map<string, KeyValueSetOptions | undefined>();
@@ -24,48 +24,37 @@ describe('ChatRepository', () => {
 		setKeyValueStore(new InMemoryKeyValueStore());
 	};
 
-	test(
-		'getChatHistory should return empty array for new users',
-		async () => {
-			resetKv();
+	test('getChatHistory should return empty array for new users', async () => {
+		resetKv();
 
-			const history = await getChatHistory(userKey);
-			expect(history).toEqual([]);
-		},
-	);
+		const history = await getChatHistory(userKey);
+		expect(history).toEqual([]);
+	});
 
-	test(
-		'addContentToChatHistory should add messages to history',
-		async () => {
-			resetKv();
+	test('addContentToChatHistory should add messages to history', async () => {
+		resetKv();
 
-			let history = await getChatHistory(userKey);
-			expect(history).toEqual([]);
+		let history = await getChatHistory(userKey);
+		expect(history).toEqual([]);
 
-			await addContentToChatHistory(history, 'Hello', 'Hi there!', userKey);
+		await addContentToChatHistory(history, 'Hello', 'Hi there!', userKey);
 
-			history = await getChatHistory(userKey);
-			expect(history.length).toBe(2);
-			expect(history[0].role).toBe('user');
-			expect((history[0] as any).content).toBe('Hello');
-			expect(history[1].role).toBe('assistant');
-			expect((history[1] as any).content).toBe('Hi there!');
+		history = await getChatHistory(userKey);
+		expect(history.length).toBe(2);
+		expect(history[0].role).toBe('user');
+		expect((history[0] as any).content).toBe('Hello');
+		expect(history[1].role).toBe('assistant');
+		expect((history[1] as any).content).toBe('Hi there!');
 
-			await addContentToChatHistory(
-				history,
-				'quote: "Previous message"\n\nFollow-up',
-				'Response to follow-up',
-				userKey,
-			);
+		await addContentToChatHistory(history, 'quote: "Previous message"\n\nFollow-up', 'Response to follow-up', userKey);
 
-			history = await getChatHistory(userKey);
-			expect(history.length).toBe(4);
-			expect(history[2].role).toBe('user');
-			expect((history[2] as any).content).toBe('quote: "Previous message"\n\nFollow-up');
-			expect(history[3].role).toBe('assistant');
-			expect((history[3] as any).content).toBe('Response to follow-up');
-		},
-	);
+		history = await getChatHistory(userKey);
+		expect(history.length).toBe(4);
+		expect(history[2].role).toBe('user');
+		expect((history[2] as any).content).toBe('quote: "Previous message"\n\nFollow-up');
+		expect(history[3].role).toBe('assistant');
+		expect((history[3] as any).content).toBe('Response to follow-up');
+	});
 
 	test('clearChatHistory should remove all messages', async () => {
 		resetKv();
@@ -82,20 +71,17 @@ describe('ChatRepository', () => {
 		expect(history).toEqual([]);
 	});
 
-	test(
-		'setCurrentModel and getCurrentModel should manage model preference',
-		async () => {
-			resetKv();
+	test('setCurrentModel and getCurrentModel should manage model preference', async () => {
+		resetKv();
 
-			let model = await getCurrentModel(userKey);
-			expect(model).toBe('/free');
+		let model = await getCurrentModel(userKey);
+		expect(model).toBe('/free');
 
-			await setCurrentModel(userKey, testModel);
+		await setCurrentModel(userKey, testModel);
 
-			model = await getCurrentModel(userKey);
-			expect(model).toEqual(testModel);
-		},
-	);
+		model = await getCurrentModel(userKey);
+		expect(model).toEqual(testModel);
+	});
 
 	test('getCurrentModel should return a stored command that is no longer available as is', async () => {
 		resetKv();

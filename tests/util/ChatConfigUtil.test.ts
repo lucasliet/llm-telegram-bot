@@ -1,11 +1,9 @@
+import type OpenAI from 'openai';
 import { expect, test } from 'vitest';
 import { getSystemPrompt, mapChatToolsToResponsesTools } from '../../src/util/ChatConfigUtil.ts';
-import type OpenAI from 'openai';
 
 test('mapChatToolsToResponsesTools', () => {
-	const tools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
-		{ type: 'function', function: { name: 'foo', parameters: { type: 'object', properties: {} } } },
-	];
+	const tools: OpenAI.Chat.Completions.ChatCompletionTool[] = [{ type: 'function', function: { name: 'foo', parameters: { type: 'object', properties: {} } } }];
 	const mapped = mapChatToolsToResponsesTools(tools);
 	expect(mapped.length).toBe(1);
 	expect((mapped[0] as { name: string }).name).toBe('foo');
@@ -35,15 +33,15 @@ test('getSystemPrompt', () => {
 });
 
 test('mapChatToolsToResponsesTools handles missing parameters and strict', () => {
-	const tools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
-		{ type: 'function', function: { name: 'bar', description: 'desc' } } as any,
-	];
+	const tools: OpenAI.Chat.Completions.ChatCompletionTool[] = [{ type: 'function', function: { name: 'bar', description: 'desc' } } as any];
 	(tools[0] as any).strict = false;
 	const mapped = mapChatToolsToResponsesTools(tools);
 	const params = (mapped[0] as { parameters: unknown }).parameters;
 	const strict = (mapped[0] as { strict: boolean }).strict;
 	const desc = (mapped[0] as { description: string }).description;
-	const check = JSON.stringify(params) === JSON.stringify({ type: 'object', additionalProperties: false, properties: {}, required: [] }) && strict === false &&
+	const check =
+		JSON.stringify(params) === JSON.stringify({ type: 'object', additionalProperties: false, properties: {}, required: [] }) &&
+		strict === false &&
 		desc === 'desc';
 	expect(check).toBe(true);
 });

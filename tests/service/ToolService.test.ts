@@ -1,7 +1,7 @@
 import process from 'node:process';
 import { expect, test } from 'vitest';
-import { mockEnv } from '../test_helpers.ts';
 import ToolService from '../../src/service/ToolService.ts';
+import { mockEnv } from '../test_helpers.ts';
 
 /**
  * Creates a spy fetch that returns provided responses sequentially.
@@ -30,14 +30,12 @@ test('ToolService.schemas exposes tools list', () => {
 	expect(ok).toBe(true);
 });
 
-for (
-	const { text, encoded } of [
-		{ text: '', encoded: '' },
-		{ text: 'Hello', encoded: 'SGVsbG8=' },
-		{ text: 'Olá 🌍', encoded: 'T2zDoSDwn4yN' },
-		{ text: '\uFEFFHello', encoded: '77u/SGVsbG8=' },
-	]
-) {
+for (const { text, encoded } of [
+	{ text: '', encoded: '' },
+	{ text: 'Hello', encoded: 'SGVsbG8=' },
+	{ text: 'Olá 🌍', encoded: 'T2zDoSDwn4yN' },
+	{ text: '\uFEFFHello', encoded: '77u/SGVsbG8=' },
+]) {
 	test(`ToolService Base64 tools encode and decode ${JSON.stringify(text)}`, () => {
 		const encode = ToolService.tools.get('base64_encode')!.fn;
 		const decode = ToolService.tools.get('base64_decode')!.fn;
@@ -89,13 +87,8 @@ test('ToolService search_searx returns mapped results', async () => {
 	};
 	const original = globalThis.fetch;
 	try {
-		globalThis.fetch = mockFetchSequence([
-			new Response(JSON.stringify(json), { status: 200 }),
-		]) as any;
-		const fn = (ToolService as any).tools.get('search_searx').fn as (args: {
-			query: string;
-			num_results: number;
-		}) => Promise<any[]>;
+		globalThis.fetch = mockFetchSequence([new Response(JSON.stringify(json), { status: 200 })]) as any;
+		const fn = (ToolService as any).tools.get('search_searx').fn as (args: { query: string; num_results: number }) => Promise<any[]>;
 		const res = await fn({ query: 'q', num_results: 1 });
 		expect(res.length).toBe(1);
 		expect(res[0].title).toBe('A');
@@ -104,73 +97,56 @@ test('ToolService search_searx returns mapped results', async () => {
 	}
 });
 
-test(
-	'ToolService fetch returns plain text and parses HTML body',
-	async () => {
-		const html = '<html><body><div>Hello</div><script>bad()</script></body></html>';
-		const original = globalThis.fetch;
-		try {
-			globalThis.fetch = mockFetchSequence([
-				new Response(html, {
-					status: 200,
-					headers: { 'content-type': 'text/html' },
-				}),
-			]) as any;
-			const fn = (ToolService as any).tools.get('fetch').fn as (args: {
-				url: string;
-			}) => Promise<string>;
-			const res = await fn({ url: 'https://example.com' });
-			expect(res.includes('Hello')).toBe(true);
-		} finally {
-			globalThis.fetch = original;
-		}
-	},
-);
+test('ToolService fetch returns plain text and parses HTML body', async () => {
+	const html = '<html><body><div>Hello</div><script>bad()</script></body></html>';
+	const original = globalThis.fetch;
+	try {
+		globalThis.fetch = mockFetchSequence([
+			new Response(html, {
+				status: 200,
+				headers: { 'content-type': 'text/html' },
+			}),
+		]) as any;
+		const fn = (ToolService as any).tools.get('fetch').fn as (args: { url: string }) => Promise<string>;
+		const res = await fn({ url: 'https://example.com' });
+		expect(res.includes('Hello')).toBe(true);
+	} finally {
+		globalThis.fetch = original;
+	}
+});
 
-test(
-	'ToolService transcript_yt parses captions and returns segments',
-	async () => {
-		const watchHtml = '{"INNERTUBE_API_KEY":"k"}';
-		const innertube = {
-			playabilityStatus: { status: 'OK' },
-			captions: {
-				playerCaptionsTracklistRenderer: {
-					captionTracks: [{ languageCode: 'en', baseUrl: 'https://c' }],
-					translationLanguages: [{ languageCode: 'pt' }],
-				},
+test('ToolService transcript_yt parses captions and returns segments', async () => {
+	const watchHtml = '{"INNERTUBE_API_KEY":"k"}';
+	const innertube = {
+		playabilityStatus: { status: 'OK' },
+		captions: {
+			playerCaptionsTracklistRenderer: {
+				captionTracks: [{ languageCode: 'en', baseUrl: 'https://c' }],
+				translationLanguages: [{ languageCode: 'pt' }],
 			},
-		};
-		const xml = '<transcript><text start="0" dur="1.0">Hello</text></transcript>';
-		const original = globalThis.fetch;
-		try {
-			globalThis.fetch = mockFetchSequence([
-				new Response(watchHtml, { status: 200 }),
-				new Response(JSON.stringify(innertube), { status: 200 }),
-				new Response(xml, { status: 200 }),
-			]) as any;
-			const fn = (ToolService as any).tools.get('transcript_yt').fn as (args: {
-				videoUrl: string;
-				preferredLanguages?: string[];
-			}) => Promise<any>;
-			const segments = await fn({ videoUrl: 'https://youtu.be/aaaaaaaaaaa' });
-			expect(Array.isArray(segments) && segments.length > 0).toBe(true);
-		} finally {
-			globalThis.fetch = original;
-		}
-	},
-);
+		},
+	};
+	const xml = '<transcript><text start="0" dur="1.0">Hello</text></transcript>';
+	const original = globalThis.fetch;
+	try {
+		globalThis.fetch = mockFetchSequence([
+			new Response(watchHtml, { status: 200 }),
+			new Response(JSON.stringify(innertube), { status: 200 }),
+			new Response(xml, { status: 200 }),
+		]) as any;
+		const fn = (ToolService as any).tools.get('transcript_yt').fn as (args: { videoUrl: string; preferredLanguages?: string[] }) => Promise<any>;
+		const segments = await fn({ videoUrl: 'https://youtu.be/aaaaaaaaaaa' });
+		expect(Array.isArray(segments) && segments.length > 0).toBe(true);
+	} finally {
+		globalThis.fetch = original;
+	}
+});
 
-test(
-	'ToolService transcript_yt returns null for invalid URL',
-	async () => {
-		const fn = (ToolService as any).tools.get('transcript_yt').fn as (args: {
-			videoUrl: string;
-			preferredLanguages?: string[];
-		}) => Promise<any>;
-		const res = await fn({ videoUrl: 'https://example.com' });
-		expect(res).toBe(null);
-	},
-);
+test('ToolService transcript_yt returns null for invalid URL', async () => {
+	const fn = (ToolService as any).tools.get('transcript_yt').fn as (args: { videoUrl: string; preferredLanguages?: string[] }) => Promise<any>;
+	const res = await fn({ videoUrl: 'https://example.com' });
+	expect(res).toBe(null);
+});
 
 test('ToolService transcript_yt accepts live URL format', async () => {
 	const watchHtml = '{"INNERTUBE_API_KEY":"k"}';
@@ -191,10 +167,7 @@ test('ToolService transcript_yt accepts live URL format', async () => {
 			new Response(JSON.stringify(innertube), { status: 200 }),
 			new Response(xml, { status: 200 }),
 		]) as any;
-		const fn = (ToolService as any).tools.get('transcript_yt').fn as (args: {
-			videoUrl: string;
-			preferredLanguages?: string[];
-		}) => Promise<any>;
+		const fn = (ToolService as any).tools.get('transcript_yt').fn as (args: { videoUrl: string; preferredLanguages?: string[] }) => Promise<any>;
 		const segments = await fn({
 			videoUrl: 'https://www.youtube.com/live/aaaaaaaaaaa',
 		});
@@ -226,10 +199,7 @@ test('ToolService transcript_yt honors preferredLanguages', async () => {
 			new Response(JSON.stringify(innertube), { status: 200 }),
 			new Response(xml, { status: 200 }),
 		]) as any;
-		const fn = (ToolService as any).tools.get('transcript_yt').fn as (args: {
-			videoUrl: string;
-			preferredLanguages?: string[];
-		}) => Promise<any>;
+		const fn = (ToolService as any).tools.get('transcript_yt').fn as (args: { videoUrl: string; preferredLanguages?: string[] }) => Promise<any>;
 		const res = await fn({
 			videoUrl: 'https://youtu.be/aaaaaaaaaaa',
 			preferredLanguages: ['pt'],
@@ -255,14 +225,9 @@ test('ToolService search_tavily returns mapped results', async () => {
 	const originalApiKey = process.env.TAVILY_API_KEY;
 	try {
 		mockEnv({ TAVILY_API_KEY: 'key' });
-		globalThis.fetch = mockFetchSequence([
-			new Response(JSON.stringify(json), { status: 200 }),
-		]) as any;
+		globalThis.fetch = mockFetchSequence([new Response(JSON.stringify(json), { status: 200 })]) as any;
 
-		const fn = (ToolService as any).tools.get('search_tavily').fn as (args: {
-			query: string;
-			max_results?: number;
-		}) => Promise<any[]>;
+		const fn = (ToolService as any).tools.get('search_tavily').fn as (args: { query: string; max_results?: number }) => Promise<any[]>;
 
 		const res = await fn({ query: 'q', max_results: 1 });
 		expect(res.length).toBe(1);
@@ -291,34 +256,26 @@ test('ToolService search_tavily throws without API key', async () => {
 });
 
 test('ToolService current_date returns ISO string', async () => {
-	const fn = (ToolService as any).tools.get('current_date').fn as (
-		args: Record<string, never>,
-	) => Promise<string>;
+	const fn = (ToolService as any).tools.get('current_date').fn as (args: Record<string, never>) => Promise<string>;
 	const res = await fn({} as never);
 	expect(typeof res).toBe('string');
-	expect(!isNaN(Date.parse(res))).toBe(true);
+	expect(!Number.isNaN(Date.parse(res))).toBe(true);
 });
 
 test('ToolService calculator evaluates simple expression', async () => {
-	const fn = (ToolService as any).tools.get('calculator').fn as (args: {
-		expression: string;
-	}) => Promise<string>;
+	const fn = (ToolService as any).tools.get('calculator').fn as (args: { expression: string }) => Promise<string>;
 	const res = await fn({ expression: '2 + 2' });
 	expect(res).toBe('4');
 });
 
 test('ToolService calculator evaluates complex expression', async () => {
-	const fn = (ToolService as any).tools.get('calculator').fn as (args: {
-		expression: string;
-	}) => Promise<string>;
+	const fn = (ToolService as any).tools.get('calculator').fn as (args: { expression: string }) => Promise<string>;
 	const res = await fn({ expression: '(10 / 2) * 3 - 5' });
 	expect(res).toBe('10');
 });
 
 test('ToolService calculator throws on invalid characters', async () => {
-	const fn = (ToolService as any).tools.get('calculator').fn as (args: {
-		expression: string;
-	}) => Promise<string>;
+	const fn = (ToolService as any).tools.get('calculator').fn as (args: { expression: string }) => Promise<string>;
 	let threw = false;
 	try {
 		await fn({ expression: 'console.log("hacked")' });

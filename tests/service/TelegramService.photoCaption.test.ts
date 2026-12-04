@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
-import { mockEnv } from '../test_helpers.ts';
 import { InMemoryKeyValueStore, setKeyValueStore } from '@/repository/KeyValueStore.ts';
+import { mockEnv } from '../test_helpers.ts';
 
 const streamResponse = () =>
 	Promise.resolve({
@@ -15,7 +15,7 @@ class CurrentModelKeyValueStore extends InMemoryKeyValueStore {
 	}
 
 	override get<T>(key: string): Promise<T | null> {
-		return Promise.resolve(key.endsWith(':current_model') ? this.model as T : null);
+		return Promise.resolve(key.endsWith(':current_model') ? (this.model as T) : null);
 	}
 }
 
@@ -39,7 +39,7 @@ test('replyTextContent forwards photo caption to vision handler when message has
 				photos: [{}],
 				caption: 'o que tem nessa imagem?',
 				quote: undefined,
-			})
+			}),
 		),
 	};
 
@@ -48,9 +48,7 @@ test('replyTextContent forwards photo caption to vision handler when message has
 	(fu.FileUtils as any).getTelegramFilesUrl = vi.fn(() => ['https://file/1']);
 
 	const svc = await import('../../src/service/openai/ZaiService.ts');
-	const generateTextFromImage = vi.fn(
-		(_userKey: string, _quote: string | undefined, _photosUrl: unknown[], _prompt: string) => streamResponse(),
-	);
+	const generateTextFromImage = vi.fn((_userKey: string, _quote: string | undefined, _photosUrl: unknown[], _prompt: string) => streamResponse());
 	(svc.default as any).prototype.generateTextFromImage = generateTextFromImage;
 	(svc.default as any).prototype.generateText = vi.fn(() => {
 		throw new Error('text path should not run for photo messages');
@@ -82,15 +80,13 @@ test('replyTextContent keeps using message text for text messages', async () => 
 				photos: undefined,
 				caption: undefined,
 				quote: undefined,
-			})
+			}),
 		),
 	};
 
 	await import('../../src/service/TelegramService.ts');
 	const svc = await import('../../src/service/openai/ZaiService.ts');
-	const generateText = vi.fn(
-		(_userKey: string, _quote: string, _prompt: string) => streamResponse(),
-	);
+	const generateText = vi.fn((_userKey: string, _quote: string, _prompt: string) => streamResponse());
 	(svc.default as any).prototype.generateText = generateText;
 	(svc.default as any).prototype.generateTextFromImage = vi.fn(() => {
 		throw new Error('vision path should not run for text messages');
@@ -121,7 +117,7 @@ test('replyTextContent sends caption-less photo to vision with default prompt', 
 				photos: [{}],
 				caption: undefined,
 				quote: undefined,
-			})
+			}),
 		),
 	};
 
@@ -130,9 +126,7 @@ test('replyTextContent sends caption-less photo to vision with default prompt', 
 	(fu.FileUtils as any).getTelegramFilesUrl = vi.fn(() => ['https://file/1']);
 
 	const svc = await import('../../src/service/openai/ZaiService.ts');
-	const generateTextFromImage = vi.fn(
-		(_userKey: string, _quote: string | undefined, _photosUrl: unknown[], _prompt: string) => streamResponse(),
-	);
+	const generateTextFromImage = vi.fn((_userKey: string, _quote: string | undefined, _photosUrl: unknown[], _prompt: string) => streamResponse());
 	(svc.default as any).prototype.generateTextFromImage = generateTextFromImage;
 	(svc.default as any).prototype.generateText = vi.fn(() => {
 		throw new Error('text path should not run for photo messages');
@@ -164,7 +158,7 @@ test('replyTextContent falls back to free model for non-admin with restricted mo
 				photos: undefined,
 				caption: undefined,
 				quote: undefined,
-			})
+			}),
 		),
 	};
 
@@ -201,7 +195,7 @@ test('replyTextContent tells an admin how to switch when the stored model no lon
 				photos: undefined,
 				caption: undefined,
 				quote: undefined,
-			})
+			}),
 		),
 	};
 
@@ -260,7 +254,7 @@ test('replyTextContent replies helpfully for media it cannot read', async () => 
 				photos: undefined,
 				caption: undefined,
 				quote: undefined,
-			})
+			}),
 		),
 	};
 

@@ -9,7 +9,7 @@ test('ZaiService sends images as base64 because Z.ai cannot fetch Telegram URLs'
 	const base = await import('../../src/service/openai/OpenAIService.ts');
 	const svc = await import('../../src/service/openai/ZaiService.ts');
 
-	const superGenerate = vi.fn(streamResponse);
+	const superGenerate = vi.fn((..._args: unknown[]) => streamResponse());
 	(base.default as any).prototype.generateTextFromImage = superGenerate;
 	(svc.default as any).prototype.generateText = vi.fn(() => {
 		throw new Error('text path should not run');
@@ -32,7 +32,9 @@ test('ZaiHandler accepts image input for vision-capable flash model', async () =
 	const ctx: any = {
 		streamReply: vi.fn(() => Promise.resolve()),
 		replyWithVisionNotSupportedByModel: vi.fn(() => Promise.resolve()),
-		extractContextKeys: vi.fn(() => Promise.resolve({ userKey: 'user:1', contextMessage: undefined, photos: [{}], caption: 'o que é isso?', quote: undefined })),
+		extractContextKeys: vi.fn(() =>
+			Promise.resolve({ userKey: 'user:1', contextMessage: undefined, photos: [{}], caption: 'o que é isso?', quote: undefined }),
+		),
 	};
 	await import('../../src/service/TelegramService.ts');
 	const fu = await import('../../src/util/FileUtils.ts');

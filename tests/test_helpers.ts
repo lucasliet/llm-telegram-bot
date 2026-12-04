@@ -32,13 +32,9 @@ export interface MockContext {
 	};
 }
 
-export function createMockContext(options: {
-	userId?: number;
-	userKey?: string;
-	message?: string;
-	messageId?: number;
-	callbackData?: string;
-} = {}): MockContext {
+export function createMockContext(
+	options: { userId?: number; userKey?: string; message?: string; messageId?: number; callbackData?: string } = {},
+): MockContext {
 	const userId = options.userId ?? 12345;
 	const userKey = options.userKey ?? `user:${userId}`;
 	const message = options.message ?? 'Test message';
@@ -51,7 +47,7 @@ export function createMockContext(options: {
 				userId,
 				userKey,
 				contextMessage: message,
-			})
+			}),
 		),
 		from: {
 			id: userId,

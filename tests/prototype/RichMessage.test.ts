@@ -44,7 +44,9 @@ test('extractContextKeys reads text and photos from a rich_message', async () =>
 
 	const keys = await (Context.prototype as any).extractContextKeys.call(ctx);
 
-	expect(keys.contextMessage).toBe('No Sleep For Kaname Date\nDump (Akia - Viki - Data - FileK - FileD): aHR0cHM6Ly9w\nTested with:\n1. kstuff-fpkg-1.13-dr-test3\ncapa do jogo');
+	expect(keys.contextMessage).toBe(
+		'No Sleep For Kaname Date\nDump (Akia - Viki - Data - FileK - FileD): aHR0cHM6Ly9w\nTested with:\n1. kstuff-fpkg-1.13-dr-test3\ncapa do jogo',
+	);
 	expect((keys.photos as any[]).map((p: any) => p.file_id)).toEqual(['big1', 'big2']);
 	expect(keys.caption).toBe(undefined);
 });

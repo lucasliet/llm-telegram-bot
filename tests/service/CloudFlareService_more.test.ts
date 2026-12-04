@@ -1,7 +1,7 @@
-import { afterAll, describe, expect, test } from 'vitest';
 import type OpenAi from 'openai';
-import { setWorkersAi, type WorkersAiBinding } from '@/config/WorkersAi.ts';
+import { afterAll, describe, expect, test } from 'vitest';
 import { cloudflareModels } from '@/config/models.ts';
+import { setWorkersAi, type WorkersAiBinding } from '@/config/WorkersAi.ts';
 import CloudFlareService from '@/service/openai/CloudFlareService.ts';
 
 interface RunCall {
@@ -159,7 +159,10 @@ describe('CloudFlareService', () => {
 
 	test('transcribeFile junta o markdown de cada arquivo', async () => {
 		// Given
-		useFakeWorkersAi({}, [{ name: 'a.pdf', format: 'markdown', data: '# a' }, { name: 'b.pdf', format: 'markdown', data: '# b' }]);
+		useFakeWorkersAi({}, [
+			{ name: 'a.pdf', format: 'markdown', data: '# a' },
+			{ name: 'b.pdf', format: 'markdown', data: '# b' },
+		]);
 
 		// When
 		const markdown = await new CloudFlareService().transcribeFile([
