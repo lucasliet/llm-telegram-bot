@@ -90,7 +90,8 @@ O que ela faz:
   transcrição segue para a triagem de texto.
 
 Custos aproximados (por milhão de tokens de entrada): `clef-flash` US$ 0,038 (uma chamada por mensagem), `clairic-flash` US$ 0,10 (trechos curtos) e `clairic`
-US$ 0,24 (lembretes, anexos, fatos e filtro de resultados). Cada chamada tem timeout curto (2,5 a 8 s) e registra uma linha de log com tamanhos e pontuações, nunca o texto da mensagem.
+US$ 0,24 (lembretes, anexos, fatos e filtro de resultados), além de `clef` US$ 0,24 (resultados de ferramenta grandes) e `clef-omni`
+US$ 0,15 (voz); os tokens de saída não são cobrados. Cada chamada tem timeout curto (2,5 a 8 s) e registra uma linha de log com tamanhos e pontuações, nunca o texto da mensagem.
 
 Configuração (variáveis opcionais, não declaradas no `wrangler.jsonc`):
 
