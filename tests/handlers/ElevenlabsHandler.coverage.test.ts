@@ -35,7 +35,7 @@ describe('handleFala', () => {
 			'q',
 			'max_token limit this answer to 500 characters, it will be converted to limited voice message:  diga oi',
 		);
-		const spoken = tts.textToSpeech.mock.calls[0][1];
+		const spoken = (tts.textToSpeech.mock.calls[0] as unknown[])[1];
 		expect(spoken).not.toContain('<think>');
 		expect(spoken).toContain('resposta');
 		expect(onComplete).toHaveBeenCalledWith(spoken);
@@ -46,7 +46,7 @@ describe('handleFala', () => {
 		const service = { generateText: vi.fn(() => Promise.resolve({ reader: readerOf('ola'), onComplete: undefined })) };
 		const ctx = createCtx('fala: x');
 		await handleFala(ctx, service as any);
-		expect(service.generateText.mock.calls[0][1]).toBe('');
+		expect((service.generateText.mock.calls[0] as unknown[])[1]).toBe('');
 		expect(tts.textToSpeech).toHaveBeenCalledWith(ctx, 'ola');
 	});
 

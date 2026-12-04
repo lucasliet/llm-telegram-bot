@@ -25,11 +25,11 @@ describe('replyWithNothingToProcess', () => {
 });
 
 describe('createVisionHandler', () => {
-	const makeService = () => ({ generateText: vi.fn(() => Promise.resolve('T')), generateTextFromImage: vi.fn(() => Promise.resolve('I')) });
+	const makeService = (): any => ({ generateText: vi.fn(() => Promise.resolve('T')), generateTextFromImage: vi.fn(() => Promise.resolve('I')) });
 
 	test('texto usa o modelo do mapa e faz stream', async () => {
 		const service = makeService();
-		const createService = vi.fn(() => service);
+		const createService = vi.fn((_model?: string): any => service);
 		const handler = createVisionHandler({ modelMap: { a: 'model-a' }, createService });
 		const ctx = createCtx({ contextMessage: 'a: Oi', quote: 'q' });
 		await handler(ctx);
@@ -58,7 +58,7 @@ describe('createVisionHandler', () => {
 
 	test('foto com legenda usa a legenda como prompt', async () => {
 		const service = makeService();
-		const createService = vi.fn(() => service);
+		const createService = vi.fn((_model?: string): any => service);
 		const urls = [Promise.resolve('u')];
 		const spy = vi.spyOn(FileUtils, 'getTelegramFilesUrl').mockReturnValue(urls);
 		const photos = [{ file_id: 'x' }];
@@ -105,8 +105,8 @@ describe('createVisionHandler', () => {
 
 describe('createTextOnlyHandler', () => {
 	test('gera texto removendo o prefixo do comando', async () => {
-		const service = { generateText: vi.fn(() => Promise.resolve('R')) };
-		const createService = vi.fn(() => service);
+		const service: any = { generateText: vi.fn(() => Promise.resolve('R')) };
+		const createService = vi.fn((_model?: string): any => service);
 		const handler = createTextOnlyHandler({ modelMap: { x: 'mx' }, createService });
 		const ctx = createCtx({ contextMessage: 'x: hello', quote: 'q' });
 		await handler(ctx);
@@ -125,19 +125,19 @@ describe('createTextOnlyHandler', () => {
 	});
 
 	test('usa defaultCommand e commandMessage', async () => {
-		const service = { generateText: vi.fn(() => Promise.resolve('R')) };
-		const createService = vi.fn(() => service);
+		const service: any = { generateText: vi.fn(() => Promise.resolve('R')) };
+		const createService = vi.fn((_model?: string): any => service);
 		const handler = createTextOnlyHandler({ modelMap: { d: 'md' }, defaultCommand: 'd', createService });
 		const ctx = createCtx({ contextMessage: 'ignored' });
 		await handler(ctx, '');
 		expect(createService).toHaveBeenCalledWith(undefined);
-		await handler(createCtx({ contextMessage: undefined }), 'd: yo').catch(() => {});
+		await handler(createCtx({ contextMessage: undefined }), 'd: yo');
 		expect(createService).toHaveBeenLastCalledWith('md');
 	});
 });
 
 describe('createHybridHandler', () => {
-	const makeService = () => ({ generateText: vi.fn(() => Promise.resolve('R')), generateImage: vi.fn(() => Promise.resolve('http://img')) });
+	const makeService = (): any => ({ generateText: vi.fn(() => Promise.resolve('R')), generateImage: vi.fn(() => Promise.resolve('http://img')) });
 
 	test('comando de imagem responde com foto', async () => {
 		const service = makeService();
