@@ -1,13 +1,22 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { opencodeModels } from '@/config/models.ts';
 import OpenAiService from '@/service/openai/OpenAIService.ts';
 import OpencodeService, { buildOpencodeHeaders, OPENCODE_BASE_URL, OPENCODE_SESSION_HEADER } from '@/service/openai/OpencodeService.ts';
 import { mockEnv } from '../test_helpers.ts';
 
+const ENV_KEYS = ['OPENCODE_API_KEY', 'OPENCODE_BASE_URL'] as const;
+let originalEnv: Record<string, string | undefined> = {};
+
+beforeEach(() => {
+	originalEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+});
+
 afterEach(() => {
 	vi.restoreAllMocks();
-	delete process.env.OPENCODE_API_KEY;
-	delete process.env.OPENCODE_BASE_URL;
+	for (const key of ENV_KEYS) {
+		if (originalEnv[key] === undefined) Reflect.deleteProperty(process.env, key);
+		else process.env[key] = originalEnv[key];
+	}
 });
 
 describe('OpencodeService (cobertura adicional)', () => {

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { copilotModels, geminiModels, luaModels, openRouterModels, zaiModels } from '@/config/models.ts';
+import { getServiceForCommand } from '@/util/ServiceFactory.ts';
 import { mockEnv } from '../test_helpers.ts';
 
 describe('getServiceForCommand', () => {
@@ -18,24 +20,17 @@ describe('getServiceForCommand', () => {
 	});
 
 	test.each([
-		['/gemini', 'VertexAiService', 'gemini-3.8-flash', 1048576],
-		['/gpt', 'GithubCopilotService', 'gpt-5-mini', 128000],
-		['/zai', 'ZaiService', 'glm-4.7-flash', 128000],
-		['/glmflash', 'ZaiService', 'glm-4.7-flash', 128000],
-		['/glm', 'ZaiService', null, 128000],
-		['/lua', 'LuaVisionService', null, 128000],
-		['/other', 'OpenrouterService', null, 128000],
-	])('%s maps to %s', async (command, className, model, maxTokens) => {
-		const { getServiceForCommand } = await import('@/util/ServiceFactory.ts');
-		const { zaiModels, luaModels, openRouterModels } = await import('@/config/models.ts');
-		const info = getServiceForCommand(command as any);
+		['/gemini', 'VertexAiService', geminiModels.geminiFlash, 1048576],
+		['/gpt', 'GithubCopilotService', copilotModels.gpt5mini, 128000],
+		['/zai', 'ZaiService', zaiModels.flash, 128000],
+		['/glmflash', 'ZaiService', zaiModels.flash, 128000],
+		['/glm', 'ZaiService', zaiModels.standard, 128000],
+		['/lua', 'LuaVisionService', luaModels.supreme, 128000],
+		['/other', 'OpenrouterService', openRouterModels.freeModel, 128000],
+	])('%s maps to %s with model %s', (command, className, model, maxTokens) => {
+		const info = getServiceForCommand(command as Parameters<typeof getServiceForCommand>[0]);
 		expect(info.service.constructor.name).toBe(className);
+		expect(info.model).toBe(model);
 		expect(info.maxTokens).toBe(maxTokens);
-		const expected = model ?? (command === '/glm' ? zaiModels.standard : command === '/lua' ? luaModels.supreme : openRouterModels.freeModel);
-		if (command === '/zai' || command === '/glmflash') {
-			expect(info.model).toBe(zaiModels.flash);
-		} else {
-			expect(info.model).toBe(expected);
-		}
 	});
 });

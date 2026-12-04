@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { openAIModels } from '@/config/models.ts';
+import { MODELS_USING_RESPONSES_API, openAIModels } from '@/config/models.ts';
 import { getChatHistory } from '@/repository/ChatRepository.ts';
 import { ContextCompressorService } from '@/service/ContextCompressorService.ts';
 import OpenAiService, { executeToolCalls, getImageBase64String, responseMap, responsesResponseMap } from '@/service/openai/OpenAIService.ts';
@@ -155,7 +155,7 @@ describe('OpenAiService.generateText', () => {
 	test('delegates to the Responses API for configured models', async () => {
 		const respLine = `${JSON.stringify({ type: 'response.output_text.delta', delta: 'r' })}\n`;
 		const openai = fakeOpenAi([], [respLine]);
-		const model = (await import('@/config/models.ts')).MODELS_USING_RESPONSES_API[0];
+		const model = MODELS_USING_RESPONSES_API[0];
 		const service = new OpenAiService(openai as any, model, true, 900);
 
 		const res = await service.generateText('user:gt4', 'qt', 'p');

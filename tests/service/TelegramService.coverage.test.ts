@@ -82,13 +82,14 @@ describe('TelegramService coverage', () => {
 
 	afterEach(() => {
 		vi.restoreAllMocks();
+		vi.unstubAllEnvs();
 		vi.useRealTimers();
 	});
 
 	describe('setWebhook', () => {
 		test('falls back to the default server url when SERVER_URL is unset', async () => {
 			// Given
-			Reflect.deleteProperty(process.env, 'SERVER_URL');
+			vi.stubEnv('SERVER_URL', undefined);
 			const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
 			// When
 			await TelegramService.setWebhook();

@@ -284,14 +284,17 @@ describe('app.ts createWebhookApp', () => {
 	});
 
 	test('GET awaits setWebhook before answering', async () => {
-		let resolved = false;
-		vi.spyOn(TelegramService, 'setWebhook').mockImplementation(async () => {
-			await Promise.resolve();
-			resolved = true;
-			return new Response();
+		let release!: (value: Response) => void;
+		vi.spyOn(TelegramService, 'setWebhook').mockReturnValue(new Promise<Response>((resolve) => (release = resolve)));
+		let settled = false;
+		const pending = Promise.resolve(createWebhookApp(vi.fn()).fetch(new Request('https://bot.example/anything'))).then((res) => {
+			settled = true;
+			return res;
 		});
-		const res = await createWebhookApp(vi.fn()).fetch(new Request('https://bot.example/anything'));
-		expect(resolved).toBe(true);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(settled).toBe(false);
+		release(new Response());
+		const res = await pending;
 		expect(await res.text()).toBe('Use with https://t.me/llm_gemini_bot');
 	});
 });

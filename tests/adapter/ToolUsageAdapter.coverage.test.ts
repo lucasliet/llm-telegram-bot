@@ -305,7 +305,7 @@ describe('_extractToolCallsFromStream', () => {
 		);
 	});
 
-	test('holds back a possible fence start until it resolves to plain text', async () => {
+	test('passes a fence split across chunks through as plain text', async () => {
 		expect(await run(['text ``', '`', ' more'])).toBe('text ``` more');
 	});
 
