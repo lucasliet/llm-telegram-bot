@@ -23,6 +23,16 @@ const LONG_RESULT_CHARS = 12_000;
 const MAX_SNIPPETS = 16;
 const SNIPPETS_PER_CHUNK = 8;
 
+/**
+ * Clef timeout in milliseconds used for large tool results handled by the full Clef model.
+ */
+export const LARGE_STATE_CLEF_TIMEOUT_MS = 6000;
+
+/**
+ * Overall time budget in milliseconds for extracting snippets across chunks; no new chunk starts after it elapsed.
+ */
+export const SNIPPET_TIME_BUDGET_MS = 15_000;
+
 const RELEVANT_QUESTION: ClefNoulQuestion = {
 	type: 'noul',
 	instructions: 'Does tool_result contain information that helps answer user_question?',
@@ -70,31 +80,36 @@ const UNCHANGED: ToolResultFilterOutcome = { kind: 'unchanged' };
  *
  * @param userQuery - The user question.
  * @param text - The tool result text.
+ * @param toolName - Name of the tool that produced the result, shown in the Clairic state when present.
  * @returns The snippets, or an empty array when nothing could be extracted.
  */
-export async function extractRelevantSnippets(userQuery: string, text: string): Promise<string[]> {
+export async function extractRelevantSnippets(userQuery: string, text: string, toolName?: string): Promise<string[]> {
 	try {
-		return await collectSnippets(userQuery, text);
+		return await collectSnippets(userQuery, text, toolName);
 	} catch {
 		return [];
 	}
 }
 
 /**
- * Runs the Clairic snippet list field over each chunk sequentially and applies the caps.
+ * Runs the Clairic snippet list field over each chunk sequentially and applies the caps, the time budget, deduplication and the verbatim check.
  *
  * @param userQuery - The user question.
  * @param text - The tool result text.
+ * @param toolName - Name of the tool that produced the result, if known.
  * @returns The capped snippets.
  */
-async function collectSnippets(userQuery: string, text: string): Promise<string[]> {
+async function collectSnippets(userQuery: string, text: string, toolName?: string): Promise<string[]> {
+	const startedAt = Date.now();
+	const label = toolName ? `Tool result (${toolName}, part` : 'Tool result (part';
 	const chunks = chunkText(text, SYSTEM_ONE_LIMITS.snippetChunkChars, SYSTEM_ONE_LIMITS.snippetMaxChunks);
 	const question = trimForState(userQuery, USER_QUERY_CHARS);
 	const snippets: string[] = [];
 	let totalChars = 0;
 	for (let index = 0; index < chunks.length; index++) {
+		if (Date.now() - startedAt >= SNIPPET_TIME_BUDGET_MS) return snippets;
 		const response = await runClairic('toolResults', SYSTEM_ONE_MODELS.clairic, {
-			state: `Question: ${question}\n\nTool result (part ${index + 1}/${chunks.length}):\n${chunks[index]}`,
+			state: `Question: ${question}\n\n${label} ${index + 1}/${chunks.length}):\n${chunks[index]}`,
 			fields: {
 				snippets: {
 					type: 'list',
@@ -109,6 +124,7 @@ async function collectSnippets(userQuery: string, text: string): Promise<string[
 		const accepted = acceptList(response.answers.snippets, SYSTEM_ONE_THRESHOLDS.clairicListItemMinConfidence);
 		for (const snippet of accepted) {
 			if (snippets.length >= MAX_SNIPPETS) return snippets;
+			if (snippets.includes(snippet) || !text.includes(snippet)) continue;
 			const remaining = SYSTEM_ONE_LIMITS.snippetMaxTotalChars - totalChars;
 			if (snippet.length > remaining) {
 				if (snippets.length === 0) snippets.push(trimForState(snippet, remaining));
@@ -154,15 +170,20 @@ async function decide(input: ToolResultFilterInput): Promise<ToolResultFilterOut
 		...(askInjection ? { injection: INJECTION_QUESTION } : {}),
 	};
 	const model = resultText.length <= SYSTEM_ONE_LIMITS.toolResultClefFlashMaxChars ? SYSTEM_ONE_MODELS.clefFlash : SYSTEM_ONE_MODELS.clef;
-	const output = await runClef(askRelevant ? 'toolResults' : 'guardrail', model, {
-		state: {
-			user_question: trimForState(userQuery, USER_QUERY_CHARS),
-			tool: toolName,
-			tool_arguments: trimForState(toolArguments, TOOL_ARGUMENTS_CHARS),
-			tool_result: trimForState(resultText, TOOL_RESULT_STATE_CHARS),
+	const output = await runClef(
+		askRelevant ? 'toolResults' : 'guardrail',
+		model,
+		{
+			state: {
+				user_question: trimForState(userQuery, USER_QUERY_CHARS),
+				tool: toolName,
+				tool_arguments: trimForState(toolArguments, TOOL_ARGUMENTS_CHARS),
+				tool_result: trimForState(resultText, TOOL_RESULT_STATE_CHARS),
+			},
+			questions,
 		},
-		questions,
-	});
+		model === SYSTEM_ONE_MODELS.clef ? LARGE_STATE_CLEF_TIMEOUT_MS : undefined,
+	);
 	if (!output) return UNCHANGED;
 
 	const answers = output.answers as { relevant?: ClefNoulAnswer; injection?: ClefNoulAnswer };
@@ -171,7 +192,7 @@ async function decide(input: ToolResultFilterInput): Promise<ToolResultFilterOut
 	const originalSize = resultText.length;
 
 	if (injection !== null && injection >= SYSTEM_ONE_THRESHOLDS.toolInjectionMin) {
-		const snippets = await extractRelevantSnippets(userQuery, resultText);
+		const snippets = await extractRelevantSnippets(userQuery, resultText, toolName);
 		if (snippets.length > 0)
 			return { kind: 'snippets', result: { _system_one: 'snippets', snippets, _original_size: originalSize, _warning: INJECTION_WARNING } };
 		return {
@@ -191,7 +212,7 @@ async function decide(input: ToolResultFilterInput): Promise<ToolResultFilterOut
 		};
 	}
 	if (askRelevant && (resultText.length > LONG_RESULT_CHARS || overContextBudget)) {
-		const snippets = await extractRelevantSnippets(userQuery, resultText);
+		const snippets = await extractRelevantSnippets(userQuery, resultText, toolName);
 		if (snippets.length > 0) return { kind: 'snippets', result: { _system_one: 'snippets', snippets, _original_size: originalSize } };
 	}
 	return UNCHANGED;

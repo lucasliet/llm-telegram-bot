@@ -52,7 +52,7 @@ function contentToText(content: unknown): string {
 }
 
 /**
- * Build the Clairic state from the tail of the history.
+ * Build the Clairic state from the tail of the history, dropping the oldest entries first when the state cap is exceeded.
  *
  * @param history - Chat history.
  * @param now - Reference date.
@@ -68,7 +68,11 @@ function buildState(history: OpenAI.ChatCompletionMessageParam[], now: Date): st
 	}
 	const recent = lines.slice(-SYSTEM_ONE_LIMITS.factsHistoryEntries);
 	if (!recent.length) return null;
-	return trimForState(`Today: ${now.toISOString().slice(0, 10)}\n${recent.join('\n')}`, SYSTEM_ONE_LIMITS.factsMaxStateChars);
+	const header = `Today: ${now.toISOString().slice(0, 10)}`;
+	let start = 0;
+	let total = header.length + recent.reduce((sum, line) => sum + line.length + 1, 0);
+	while (total > SYSTEM_ONE_LIMITS.factsMaxStateChars && start < recent.length - 1) total -= recent[start++].length + 1;
+	return [header, ...recent.slice(start)].join('\n');
 }
 
 /**
