@@ -1,5 +1,7 @@
 # Instruções
 
+[![Coverage Status](https://coveralls.io/repos/github/lucasliet/llm-telegram-bot/badge.svg?branch=main)](https://coveralls.io/github/lucasliet/llm-telegram-bot?branch=main)
+
 acesse o bot via telegram [@llm_gemini_bot](https://t.me/llm_gemini_bot)
 
 esse bot utiliza o modelo gratuito do OpenRouter para responder as mensagens por padrão, para uso de outros modelos é necessário implantar código no seu
@@ -128,7 +130,16 @@ Para executar um teste específico:
 npx vitest run tests/service/TelegramService.test.ts
 ```
 
-Os testes usam [Vitest](https://vitest.dev/) e rodam dentro do workerd, o mesmo runtime de produção. `npm run verify` executa lint, checagem de tipos, testes
+Para gerar o relatório de cobertura (Istanbul; resumo no terminal e `coverage/lcov.info`):
+
+```bash
+npm run test:coverage
+```
+
+A suíte falha se a cobertura de `src/` cair abaixo de 95% em statements, linhas e funções ou de 90% em branches (`coverage.thresholds` no
+`vitest.config.ts`). O CI envia o relatório ao [Coveralls](https://coveralls.io/github/lucasliet/llm-telegram-bot).
+
+Os testes usam [Vitest](https://vitest.dev/) e rodam dentro do workerd, o mesmo runtime de produção. `npm run verify` executa lint, checagem de tipos, testes com cobertura
 e o empacotamento do worker, a mesma sequência do CI.
 
 ### Estrutura de testes
