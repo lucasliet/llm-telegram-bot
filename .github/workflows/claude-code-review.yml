@@ -54,11 +54,11 @@ jobs:
         id: set-model
         run: |
           if [ "${{ steps.check-previous-review.outcome }}" == "success" ]; then
-            echo "AI_MODEL=glm-5-turbo" >> $GITHUB_OUTPUT
-            echo "Usando glm-5-turbo (review de acompanhamento)"
+            echo "AI_MODEL=glm-5.3-flash" >> $GITHUB_OUTPUT
+            echo "Usando glm-5.3-flash (review de acompanhamento)"
           else
-            echo "AI_MODEL=glm-5.1" >> $GITHUB_OUTPUT
-            echo "Usando glm-5.1 (primeira review ou fallback)"
+            echo "AI_MODEL=glm-5.4" >> $GITHUB_OUTPUT
+            echo "Usando glm-5.4 (primeira review ou fallback)"
           fi
 
       - name: Run Claude Code Review
