@@ -31,8 +31,8 @@ export const copilotModels = {
 };
 
 export const zaiModels = {
-	flash: 'glm-5.3-flash',
-	standard: 'glm-5.3',
+	flash: 'glm-5.4-flash',
+	standard: 'glm-5.4',
 };
 
 export const opencodeModels = {

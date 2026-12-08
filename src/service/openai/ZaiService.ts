@@ -6,7 +6,7 @@ import OpenAiService from './OpenAIService.ts';
 const getZhipuApiKey = () => process.env.ZHIPU_API_KEY as string;
 
 export default class ZaiService extends OpenAiService {
-	public constructor(model = 'glm-5.3-flash') {
+	public constructor(model = 'glm-5.4-flash') {
 		super(
 			new OpenAi({
 				apiKey: getZhipuApiKey(),
